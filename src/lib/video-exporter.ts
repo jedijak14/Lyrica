@@ -219,7 +219,7 @@ function buildCachedLineBitmaps(
   const contentH = Math.max(lineHeightPx, rows.length * lineHeightPx);
   const cw = Math.max(64, Math.ceil(boxWidth + padPx * 2));
   const ch = Math.max(48, Math.ceil(contentH + padPx * 2));
-  const fontSpec = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+  const fontSpec = `700 ${fontSize}px Satoshi, Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
   const makeLayer = (blurRadius: number) => {
     const c = document.createElement("canvas");
@@ -260,7 +260,7 @@ function computeLyricsLayout(
   scaleFactor: number,
   isStage: boolean
 ): LayoutLine[] {
-  ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+  ctx.font = `700 ${fontSize}px Satoshi, Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
   return lyrics.map((lyric, lIdx) => {
     const startMs = lyric.startTimeMs;
@@ -589,14 +589,14 @@ export async function renderLyricVideoFile(
       cardLayerCtx.restore();
 
       cardLayerCtx.save();
-      cardLayerCtx.font = `700 ${Math.round(28 * scaleFactor)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      cardLayerCtx.font = `700 ${Math.round(28 * scaleFactor)}px Satoshi, Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
       cardLayerCtx.fillStyle = "#ffffff";
       cardLayerCtx.fillText(
         title,
         tx + thumb + Math.round(20 * scaleFactor),
         ty + Math.round(36 * scaleFactor)
       );
-      cardLayerCtx.font = `500 ${Math.round(20 * scaleFactor)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      cardLayerCtx.font = `500 ${Math.round(20 * scaleFactor)}px Satoshi, Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
       cardLayerCtx.fillStyle = "rgba(255,255,255,0.65)";
       cardLayerCtx.fillText(
         artist,
@@ -608,6 +608,15 @@ export async function renderLyricVideoFile(
   }
 
   onProgress?.(9, "Pre-rendering crisp & depth-blurred lyric wave layers...");
+
+  if (typeof document !== "undefined" && document.fonts) {
+    try {
+      await document.fonts.load(`700 ${fontSize}px Satoshi`);
+      await document.fonts.ready;
+    } catch {
+      // proceed with loaded faces
+    }
+  }
 
   const layoutLines = computeLyricsLayout(
     ctx,
@@ -819,7 +828,7 @@ export async function renderLyricVideoFile(
 
       if (hasRichWordMode) {
         // Optional word-by-word mode if explicitly selected
-        ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        ctx.font = `700 ${fontSize}px Satoshi, Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
         ctx.textBaseline = "top";
         for (const row of ll.rows) {
           const rowY = baseLineY + row.yOffset;

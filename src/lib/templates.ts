@@ -174,10 +174,9 @@ ${SMOOTH_WAVE_SCROLL_RULES}
 ${SMOOTH_WAVE_SCROLL_RULES}
 
 .blyrics-container {
-  --blyrics-font-family: var(--font-geist-sans), system-ui, sans-serif;
   --blyrics-font-size: clamp(0.92rem, 2.25vw, 2.25rem);
   --blyrics-font-weight: 700;
-  --blyrics-line-height: 1.3;
+  --blyrics-line-height: 1.333;
   --blyrics-padding: clamp(0.4rem, 0.85vw, 0.75rem);
   --blyrics-lyric-active-color: #ffffff;
   --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.28);
@@ -198,10 +197,9 @@ ${SMOOTH_WAVE_SCROLL_RULES}
 ${SMOOTH_WAVE_SCROLL_RULES}
 
 .blyrics-container {
-  --blyrics-font-family: var(--font-geist-sans), system-ui, sans-serif;
   --blyrics-font-size: clamp(0.95rem, 2.35vw, 2.35rem);
   --blyrics-font-weight: 700;
-  --blyrics-line-height: 1.28;
+  --blyrics-line-height: 1.333;
   --blyrics-padding: clamp(0.42rem, 0.9vw, 0.78rem);
   --blyrics-lyric-active-color: #ffffff;
   --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.24);
@@ -232,10 +230,9 @@ ${SMOOTH_WAVE_SCROLL_RULES}
 ${SMOOTH_WAVE_SCROLL_RULES}
 
 .blyrics-container {
-  --blyrics-font-family: var(--font-geist-sans), system-ui, sans-serif;
   --blyrics-font-size: clamp(0.98rem, 2.45vw, 2.45rem);
   --blyrics-font-weight: 700;
-  --blyrics-line-height: 1.3;
+  --blyrics-line-height: 1.333;
   --blyrics-padding: clamp(0.44rem, 0.95vw, 0.82rem);
   --blyrics-lyric-active-color: #ffffff;
   --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.16);

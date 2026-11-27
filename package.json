@@ -14,6 +14,8 @@
     "@braccato/parsers": "^0.4.3",
     "@braccato/provider-blyrics": "^0.2.4",
     "@braccato/types": "^1.1.0",
+    "@fontsource/geist-mono": "^5.3.0",
+    "@fontsource/instrument-sans": "^5.3.0",
     "lucide-react": "^1.82.0",
     "mp4-muxer": "^5.2.2",
     "next": "16.4.6",
