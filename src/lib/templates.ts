@@ -105,10 +105,10 @@ ${SMOOTH_WAVE_SCROLL_RULES}
 
 .blyrics-container {
   --blyrics-font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --blyrics-font-size: clamp(1.35rem, 2.35vw, 2.25rem);
+  --blyrics-font-size: clamp(0.92rem, 2.25vw, 2.25rem);
   --blyrics-font-weight: 700;
   --blyrics-line-height: 1.28;
-  --blyrics-padding: 0.72rem;
+  --blyrics-padding: clamp(0.38rem, 0.85vw, 0.72rem);
   --blyrics-lyric-active-color: #ffffff;
   --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.32);
   --blyrics-glow-color: rgba(255, 255, 255, 0.38);
@@ -175,10 +175,10 @@ ${SMOOTH_WAVE_SCROLL_RULES}
 
 .blyrics-container {
   --blyrics-font-family: var(--font-geist-sans), system-ui, sans-serif;
-  --blyrics-font-size: clamp(1.35rem, 2.35vw, 2.25rem);
+  --blyrics-font-size: clamp(0.92rem, 2.25vw, 2.25rem);
   --blyrics-font-weight: 700;
   --blyrics-line-height: 1.3;
-  --blyrics-padding: 0.75rem;
+  --blyrics-padding: clamp(0.4rem, 0.85vw, 0.75rem);
   --blyrics-lyric-active-color: #ffffff;
   --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.28);
   --blyrics-glow-color: rgba(255, 248, 235, 0.35);
@@ -199,10 +199,10 @@ ${SMOOTH_WAVE_SCROLL_RULES}
 
 .blyrics-container {
   --blyrics-font-family: var(--font-geist-sans), system-ui, sans-serif;
-  --blyrics-font-size: clamp(1.4rem, 2.45vw, 2.35rem);
+  --blyrics-font-size: clamp(0.95rem, 2.35vw, 2.35rem);
   --blyrics-font-weight: 700;
   --blyrics-line-height: 1.28;
-  --blyrics-padding: 0.78rem;
+  --blyrics-padding: clamp(0.42rem, 0.9vw, 0.78rem);
   --blyrics-lyric-active-color: #ffffff;
   --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.24);
   --blyrics-glow-color: rgba(186, 230, 253, 0.65);
@@ -233,10 +233,10 @@ ${SMOOTH_WAVE_SCROLL_RULES}
 
 .blyrics-container {
   --blyrics-font-family: var(--font-geist-sans), system-ui, sans-serif;
-  --blyrics-font-size: clamp(1.45rem, 2.55vw, 2.45rem);
+  --blyrics-font-size: clamp(0.98rem, 2.45vw, 2.45rem);
   --blyrics-font-weight: 700;
   --blyrics-line-height: 1.3;
-  --blyrics-padding: 0.82rem;
+  --blyrics-padding: clamp(0.44rem, 0.95vw, 0.82rem);
   --blyrics-lyric-active-color: #ffffff;
   --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.16);
   --blyrics-glow-color: rgba(255, 255, 255, 0.45);

@@ -258,14 +258,14 @@ export function BraccatoPreview({
         }`}
       >
         {layoutStyle === "split-cover" && (
-          <div className="w-full h-full grid grid-cols-12 items-center px-6 sm:px-10 md:px-14 gap-6 md:gap-10">
+          <div className="w-full h-full grid grid-cols-12 items-center px-3 sm:px-10 md:px-14 gap-3 sm:gap-6 md:gap-10">
             <div className="col-span-5 flex items-center justify-center">
-              <div className="relative w-full max-w-[350px] aspect-square rounded-[10px] bg-white p-[6px] sm:p-[8px] shadow-[0_22px_50px_rgba(0,0,0,0.38)]">
+              <div className="relative w-full max-w-[350px] aspect-square rounded-[8px] sm:rounded-[10px] bg-white p-[4px] sm:p-[8px] shadow-[0_22px_50px_rgba(0,0,0,0.38)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={coverArtUrl}
                   alt={title || "Cover Art"}
-                  className="w-full h-full object-cover rounded-[5px]"
+                  className="w-full h-full object-cover rounded-[4px] sm:rounded-[5px]"
                 />
               </div>
             </div>
@@ -274,7 +274,7 @@ export function BraccatoPreview({
               {/* IMPORTANT: No `scroll-smooth` class here — Braccato runs its own 60fps staggered wave scroll */}
               <div
                 ref={scrollerRef}
-                className="lyrica-lyrics-scroller w-full h-[88%] overflow-y-auto pr-3"
+                className="lyrica-lyrics-scroller w-full h-[90%] overflow-y-auto pr-1.5 sm:pr-3"
               >
                 <div ref={braccatoContainerRef} className="w-full min-h-full" />
               </div>

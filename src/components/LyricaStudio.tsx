@@ -15,6 +15,7 @@ import {
 import {
   extractPaletteFromImage,
   parseLyricsWithBraccato,
+  readLyricsFileText,
   type LyricSyncMode,
 } from "@/lib/lyrics-utils";
 import { LYRIC_THEMES, PUBLIC_TEMPLATES } from "@/lib/templates";
@@ -173,9 +174,10 @@ export function LyricaStudio() {
     [lyricsRaw, durationSec, syncMode]
   );
 
-  // Audio upload handler
+  // Audio upload handler (accepts audio/* plus common mobile file extensions when OSes omit MIME)
   const handleAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     const nextUrl = URL.createObjectURL(file);
@@ -194,6 +196,7 @@ export function LyricaStudio() {
   // Cover Art upload handler
   const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setCoverArtName(file.name);
     const reader = new FileReader();
@@ -205,19 +208,19 @@ export function LyricaStudio() {
     reader.readAsDataURL(file);
   };
 
-  // Lyrics file upload (.lrc, .ttml, .srt, .qrc, .txt)
-  const handleLyricsFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Lyrics file upload (.lrc, .ttml, .srt, .qrc, .txt — works on iOS Files & Android SAF)
+  const handleLyricsFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setLyricsRaw(reader.result);
-        setSongKey(`lyrics-${Date.now()}`);
-        setLyricsNotice(`Loaded ${file.name}`);
-      }
-    };
-    reader.readAsText(file);
+    try {
+      const text = await readLyricsFileText(file);
+      setLyricsRaw(text);
+      setSongKey(`lyrics-${Date.now()}`);
+      setLyricsNotice(`Loaded ${file.name}`);
+    } catch {
+      setLyricsNotice("Could not read file. Try pasting your LRC text below.");
+    }
   };
 
   // Fetch synced lyrics using @braccato/provider-blyrics
@@ -791,9 +794,9 @@ export function LyricaStudio() {
                     </span>
                     <input
                       type="file"
-                      accept="audio/*"
+                      accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg,.aac,.opus"
                       onChange={handleAudioUpload}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
 
@@ -814,9 +817,9 @@ export function LyricaStudio() {
                     </div>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,.png,.jpg,.jpeg,.webp"
                       onChange={handleCoverUpload}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
                 </div>
@@ -887,13 +890,15 @@ export function LyricaStudio() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer px-2.5 py-1.5 rounded-md border border-[#1c1917]/15 bg-[#fcfbf9] hover:bg-[#efece7] text-xs text-[#1c1917] transition">
+                  {/* Note: On iOS Safari & Android Chrome, restrictive `accept=".lrc,text/plain"` greys out `.lrc` files
+                      in the Files / Drive picker because mobile OSes map `.lrc` to `public.data` / `application/octet-stream`.
+                      Omitting `accept` (while using `sr-only` instead of `display:none`) lets mobile users pick any `.lrc` file! */}
+                  <label className="relative cursor-pointer px-2.5 py-1.5 rounded-md border border-[#1c1917]/15 bg-[#fcfbf9] hover:bg-[#efece7] text-xs text-[#1c1917] transition inline-block">
                     Import .lrc / .ttml / .srt / .txt
                     <input
                       type="file"
-                      accept=".lrc,.ttml,.xml,.srt,.qrc,.txt,text/plain"
                       onChange={handleLyricsFileUpload}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
 

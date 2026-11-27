@@ -19,6 +19,33 @@ export interface ParsedLyricsResult {
 }
 
 /**
+ * Normalizes mobile & third-party LRC variations into standard `[mm:ss.xx]` LRC syntax
+ * before passing to `@braccato/parsers`'s `detectParser` / `LRCParser`:
+ * - Strips UTF-8 BOM (`\uFEFF`) and normalizes `\r\n` / `\r` to `\n`
+ * - Converts `[mm:ss]` (no fractional seconds, common on mobile LRC apps) -> `[mm:ss.00]`
+ * - Converts `[mm:ss:xx]` (colon before centiseconds) -> `[mm:ss.xx]`
+ * - Converts `[mm:ss,xx]` (comma before centiseconds) -> `[mm:ss.xx]`
+ * - Converts `<mm:ss>` / `<mm:ss:xx>` / `<mm:ss,xx>` word tags -> `<mm:ss.xx>`
+ */
+export function normalizeMobileLrcText(raw: string): string {
+  const clean = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  // Do not touch XML/TTML documents
+  if (clean.includes("<tt") && clean.includes("</tt>")) {
+    return clean;
+  }
+
+  return clean
+    // [01:23:45] or [01:23,45] -> [01:23.45]
+    .replace(/\[(\d{1,3}:\d{2})[:,](\d{1,3})\]/g, "[$1.$2]")
+    // [01:23] -> [01:23.00]
+    .replace(/\[(\d{1,3}:\d{2})\](?!\.)/g, "[$1.00]")
+    // <01:23:45> or <01:23,45> -> <01:23.45>
+    .replace(/<(\d{1,3}:\d{2})[:,](\d{1,3})>/g, "<$1.$2>")
+    // <01:23> -> <01:23.00>
+    .replace(/<(\d{1,3}:\d{2})>/g, "<$1.00>");
+}
+
+/**
  * Normalizes line start/duration times so every line has a clean, strictly non-overlapping
  * singing window for smooth line-by-line wave scrolling.
  */
@@ -57,12 +84,8 @@ function stripToSmoothLineSync(lines: Lyric[], totalDurationMs: number): Lyric[]
 }
 
 /**
- * Parses TTML, LRC (line-synced or word-synced), SRT, QRC, or Plain text using `@braccato/parsers`.
- *
- * - If the source only has line timestamps (standard LRC / SRT) or `syncMode === "line"`,
- *   returns clean line-synced `Lyric[]` (`parts: []`) so lyrics glide smoothly line-by-line like a wave.
- * - If `syncMode === "word"` and word timestamps exist, preserves rich word timing.
- * - If plain untimed text is pasted, distributes line timings smoothly across the audio duration.
+ * Parses TTML, LRC (including mobile `[mm:ss]`, `[mm:ss:xx]`, `[mm:ss,xx]`, or `[mm:ss.xx]`),
+ * SRT, QRC, or Plain text using `@braccato/parsers`.
  */
 export function parseLyricsWithBraccato(
   rawText: string,
@@ -70,8 +93,8 @@ export function parseLyricsWithBraccato(
   syncMode: LyricSyncMode = "line"
 ): ParsedLyricsResult {
   const safeDurationMs = durationMs > 1000 ? durationMs : 180_000;
-  const trimmed = rawText.trim();
-  if (!trimmed) {
+  const normalizedInput = normalizeMobileLrcText(rawText).trim();
+  if (!normalizedInput) {
     return {
       lyrics: [],
       format: "Auto-Synced Plain",
@@ -81,7 +104,7 @@ export function parseLyricsWithBraccato(
     };
   }
 
-  const parser = detectParser(trimmed);
+  const parser = detectParser(normalizedInput);
   let format: ParsedLyricsResult["format"] = "Auto-Synced Plain";
   if (parser === TTMLParser) format = "TTML";
   else if (parser === LRCParser) format = "LRC";
@@ -89,8 +112,8 @@ export function parseLyricsWithBraccato(
   else if (parser === QRCParser) format = "QRC";
 
   if (parser !== PlainParser) {
-    const parsed = parser.parse(trimmed, safeDurationMs);
-    const meta = parser.metadata(trimmed);
+    const parsed = parser.parse(normalizedInput, safeDurationMs);
+    const meta = parser.metadata(normalizedInput);
     const sourceHasWordTiming = parsed.some(
       (l) => !l.isInstrumental && l.parts && l.parts.some((p) => p.durationMs > 0)
     );
@@ -110,7 +133,7 @@ export function parseLyricsWithBraccato(
   }
 
   // Plain text: distribute line timings proportionally across track duration
-  const rawLines = PlainParser.parse(trimmed, safeDurationMs)
+  const rawLines = PlainParser.parse(normalizedInput, safeDurationMs)
     .map((l) => l.words.trim())
     .filter((w) => w.length > 0 && !/^\[.*\]$/.test(w));
 
@@ -182,6 +205,24 @@ export function parseLyricsWithBraccato(
 }
 
 /**
+ * Reads an uploaded `.lrc`, `.ttml`, `.srt`, `.qrc`, or `.txt` file reliably on both
+ * desktop and mobile OSes (handling UTF-8, UTF-16 LE/BE BOMs from mobile editors, etc.).
+ */
+export async function readLyricsFileText(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+
+  // Detect UTF-16 BOMs often produced by mobile note/lyric apps
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(buf);
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(buf);
+  }
+  return new TextDecoder("utf-8").decode(buf);
+}
+
+/**
  * Extracts a 4-color rich palette from an image URL or data URL for the moving blurred mesh background.
  */
 export async function extractPaletteFromImage(
@@ -237,7 +278,7 @@ export async function extractPaletteFromImage(
           if (count === 0) return "#4a433a";
           let rr = Math.round(r / count);
           let gg = Math.round(g / count);
-          let bb = Math.round(b / count);
+          let bb = Math.round(bbValue(b, count));
           const lum = 0.2126 * rr + 0.7152 * gg + 0.0722 * bb;
           if (lum > 155) {
             const factor = 145 / lum;
@@ -256,4 +297,8 @@ export async function extractPaletteFromImage(
     img.onerror = () => resolve(fallback);
     img.src = imageSrc;
   });
+}
+
+function bbValue(sum: number, count: number): number {
+  return sum / count;
 }
