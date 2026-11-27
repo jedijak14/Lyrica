@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+:root {
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --font-geist-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Braccato core integration rules */
+braccato-lyrics {
+  display: block;
+  width: 100%;
+}
+
+.blyrics-container {
+  padding-top: var(--blyrics-padding-top, 2rem);
+}
+
+/* Hide scrollbars inside the lyric video preview scroller while preserving smooth scroll */
+.lyrica-lyrics-scroller {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.85) 12%,
+    #000000 24%,
+    #000000 76%,
+    rgba(0, 0, 0, 0.85) 88%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.85) 12%,
+    #000000 24%,
+    #000000 76%,
+    rgba(0, 0, 0, 0.85) 88%,
+    transparent 100%
+  );
+}
+
+.lyrica-lyrics-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* @braccato/highlight custom dark palette */
+.lyrica-bh-wrapper {
+  --bh-text: #f4f4f5;
+  --bh-timestamp: #38bdf8;
+  --bh-wordstamp: #fbbf24;
+  --bh-tag: #a78bfa;
+  --bh-attr: #34d399;
+  --bh-value: #f472b6;
+  --bh-meta: #94a3b8;
+  --bh-comment: #64748b;
+}
+
+/* Fluid organic animations for the moving smoky generation overlay (Image 1) and cover mesh (Image 2) */
+@keyframes lyricaBlob1 {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(18%, 14%, 0) scale(1.12);
+  }
+  66% {
+    transform: translate3d(-10%, 22%, 0) scale(0.94);
+  }
+}
+
+@keyframes lyricaBlob2 {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  40% {
+    transform: translate3d(-20%, -14%, 0) scale(1.15);
+  }
+  75% {
+    transform: translate3d(12%, -20%, 0) scale(0.92);
+  }
+}
+
+@keyframes lyricaBlob3 {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-16%, 18%, 0) scale(1.18) rotate(12deg);
+  }
+}
+
+@keyframes lyricaSmoke1 {
+  0%, 100% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate3d(22%, 18%, 0) scale(1.22);
+    opacity: 0.72;
+  }
+}
+
+@keyframes lyricaSmoke2 {
+  0%, 100% {
+    transform: translate3d(8%, 6%, 0) scale(1.05);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(-24%, -16%, 0) scale(1.25);
+    opacity: 0.42;
+  }
+}
+
+@keyframes lyricaSmoke3 {
+  0%, 100% {
+    transform: translate3d(0%, 12%, 0) scale(0.95);
+    opacity: 0.32;
+  }
+  50% {
+    transform: translate3d(18%, -18%, 0) scale(1.28);
+    opacity: 0.56;
+  }
+}
+
+@keyframes lyricaSlowDrift {
+  0%, 100% {
+    transform: scale(1.28) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.36) translate3d(-2.5%, 2%, 0);
+  }
+}
+
+.lyrica-blob-1 {
+  animation: lyricaBlob1 16s ease-in-out infinite;
+}
+
+.lyrica-blob-2 {
+  animation: lyricaBlob2 20s ease-in-out infinite;
+}
+
+.lyrica-blob-3 {
+  animation: lyricaBlob3 18s ease-in-out infinite;
+}
+
+.lyrica-smoke-1 {
+  animation: lyricaSmoke1 7.5s ease-in-out infinite;
+}
+
+.lyrica-smoke-2 {
+  animation: lyricaSmoke2 9.5s ease-in-out infinite;
+}
+
+.lyrica-smoke-3 {
+  animation: lyricaSmoke3 6.5s ease-in-out infinite;
+}
+
+.lyrica-slow-drift {
+  animation: lyricaSlowDrift 22s ease-in-out infinite;
+}
