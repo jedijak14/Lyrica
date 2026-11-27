@@ -1,4 +1,4 @@
-import type { Lyric, LyricPart } from "@braccato/types";
+import type { Lyric } from "@braccato/types";
 import {
   detectParser,
   LRCParser,
@@ -8,23 +8,66 @@ import {
   TTMLParser,
 } from "@braccato/parsers";
 
+export type LyricSyncMode = "line" | "word";
+
 export interface ParsedLyricsResult {
   lyrics: Lyric[];
   format: "TTML" | "LRC" | "SRT" | "QRC" | "Auto-Synced Plain";
   songwriters: string[];
   hasWordTiming: boolean;
+  effectiveSyncMode: LyricSyncMode;
 }
 
 /**
- * Parses TTML, LRC (including Enhanced `<mm:ss.xx>` word stamps), SRT, QRC, or Plain text
- * using `@braccato/parsers`.
+ * Normalizes line start/duration times so every line has a clean, strictly non-overlapping
+ * singing window for smooth line-by-line wave scrolling.
+ */
+function normalizeLineDurations(lines: Lyric[], totalDurationMs: number): Lyric[] {
+  return lines.map((line, idx) => {
+    const nextStart = lines[idx + 1]?.startTimeMs ?? totalDurationMs;
+    const naturalGap = Math.max(600, nextStart - line.startTimeMs);
+    const durationMs =
+      line.durationMs && line.durationMs > 0
+        ? line.durationMs
+        : Math.max(600, Math.round(naturalGap * 0.94));
+    return {
+      ...line,
+      durationMs,
+    };
+  });
+}
+
+/**
+ * Strips sub-line word parts when in smooth Line-by-Line mode so both Braccato's live preview
+ * (`deriveSyncType` -> `"synced"`) and the MP4 video exporter animate pure, silky line-by-line
+ * wave scrolling without choppy per-word sweeps.
+ */
+function stripToSmoothLineSync(lines: Lyric[], totalDurationMs: number): Lyric[] {
+  return normalizeLineDurations(lines, totalDurationMs).map((line) => ({
+    startTimeMs: line.startTimeMs,
+    durationMs: line.durationMs,
+    words: line.words,
+    isInstrumental: line.isInstrumental,
+    agent: line.agent,
+    translation: line.translation,
+    translations: line.translations,
+    romanization: line.romanization,
+    parts: [],
+  }));
+}
+
+/**
+ * Parses TTML, LRC (line-synced or word-synced), SRT, QRC, or Plain text using `@braccato/parsers`.
  *
- * When a user pastes or uploads plain untimed lyrics, we automatically distribute lines and
- * word-by-word karaoke timings evenly across `durationMs` so Braccato animates every word smoothly!
+ * - If the source only has line timestamps (standard LRC / SRT) or `syncMode === "line"`,
+ *   returns clean line-synced `Lyric[]` (`parts: []`) so lyrics glide smoothly line-by-line like a wave.
+ * - If `syncMode === "word"` and word timestamps exist, preserves rich word timing.
+ * - If plain untimed text is pasted, distributes line timings smoothly across the audio duration.
  */
 export function parseLyricsWithBraccato(
   rawText: string,
-  durationMs: number
+  durationMs: number,
+  syncMode: LyricSyncMode = "line"
 ): ParsedLyricsResult {
   const safeDurationMs = durationMs > 1000 ? durationMs : 180_000;
   const trimmed = rawText.trim();
@@ -34,6 +77,7 @@ export function parseLyricsWithBraccato(
       format: "Auto-Synced Plain",
       songwriters: [],
       hasWordTiming: false,
+      effectiveSyncMode: "line",
     };
   }
 
@@ -47,16 +91,25 @@ export function parseLyricsWithBraccato(
   if (parser !== PlainParser) {
     const parsed = parser.parse(trimmed, safeDurationMs);
     const meta = parser.metadata(trimmed);
-    const hasWordTiming = parsed.some((l) => l.parts && l.parts.length > 0);
+    const sourceHasWordTiming = parsed.some(
+      (l) => !l.isInstrumental && l.parts && l.parts.some((p) => p.durationMs > 0)
+    );
+
+    const useWordMode = syncMode === "word" && sourceHasWordTiming;
+    const normalized = useWordMode
+      ? normalizeLineDurations(parsed, safeDurationMs)
+      : stripToSmoothLineSync(parsed, safeDurationMs);
+
     return {
-      lyrics: parsed,
+      lyrics: normalized,
       format,
       songwriters: meta.songwriters ?? [],
-      hasWordTiming,
+      hasWordTiming: sourceHasWordTiming,
+      effectiveSyncMode: useWordMode ? "word" : "line",
     };
   }
 
-  // Plain text: use PlainParser and auto-distribute word-by-word timing across the audio track
+  // Plain text: distribute line timings proportionally across track duration
   const rawLines = PlainParser.parse(trimmed, safeDurationMs)
     .map((l) => l.words.trim())
     .filter((w) => w.length > 0 && !/^\[.*\]$/.test(w));
@@ -67,56 +120,64 @@ export function parseLyricsWithBraccato(
       format: "Auto-Synced Plain",
       songwriters: [],
       hasWordTiming: false,
+      effectiveSyncMode: "line",
     };
   }
 
-  const introPadMs = Math.min(1200, safeDurationMs * 0.04);
-  const outroPadMs = Math.min(1500, safeDurationMs * 0.05);
+  const introPadMs = Math.min(1000, safeDurationMs * 0.035);
+  const outroPadMs = Math.min(1400, safeDurationMs * 0.045);
   const usableMs = Math.max(2000, safeDurationMs - introPadMs - outroPadMs);
 
-  // Weight line durations by character/word length so longer lines get naturally more singing time
-  const weights = rawLines.map((line) => Math.max(4, line.length));
+  const weights = rawLines.map((line) => Math.max(5, line.length));
   const totalWeight = weights.reduce((a, b) => a + b, 0);
 
   let cursorMs = introPadMs;
-  const synced: Lyric[] = rawLines.map((lineText, idx) => {
+  const lineSynced: Lyric[] = rawLines.map((lineText, idx) => {
     const slotMs = (weights[idx] / totalWeight) * usableMs;
-    const lineDurationMs = Math.max(900, slotMs * 0.9);
+    const lineDurationMs = Math.max(850, slotMs * 0.94);
     const startTimeMs = Math.round(cursorMs);
     cursorMs += slotMs;
 
-    const tokens = lineText.split(/\s+/).filter(Boolean);
-    const tokenWeights = tokens.map((t) => Math.max(2, t.length));
-    const totalTokenWeight = tokenWeights.reduce((a, b) => a + b, 0);
-
-    let wordCursor = startTimeMs;
-    const parts: LyricPart[] = tokens.map((token, tIdx) => {
-      const wDur = Math.max(
-        120,
-        Math.round((tokenWeights[tIdx] / totalTokenWeight) * lineDurationMs)
-      );
-      const part: LyricPart = {
-        startTimeMs: Math.round(wordCursor),
-        durationMs: wDur,
-        words: tIdx < tokens.length - 1 ? `${token} ` : token,
+    if (syncMode === "word") {
+      const tokens = lineText.split(/\s+/).filter(Boolean);
+      const tokenWeights = tokens.map((t) => Math.max(2, t.length));
+      const totalTokenWeight = tokenWeights.reduce((a, b) => a + b, 0);
+      let wordCursor = startTimeMs;
+      const parts = tokens.map((token, tIdx) => {
+        const wDur = Math.max(
+          110,
+          Math.round((tokenWeights[tIdx] / totalTokenWeight) * lineDurationMs)
+        );
+        const part = {
+          startTimeMs: Math.round(wordCursor),
+          durationMs: wDur,
+          words: tIdx < tokens.length - 1 ? `${token} ` : token,
+        };
+        wordCursor += wDur;
+        return part;
+      });
+      return {
+        startTimeMs,
+        durationMs: Math.round(lineDurationMs),
+        words: lineText,
+        parts,
       };
-      wordCursor += wDur;
-      return part;
-    });
+    }
 
     return {
       startTimeMs,
       durationMs: Math.round(lineDurationMs),
       words: lineText,
-      parts,
+      parts: [],
     };
   });
 
   return {
-    lyrics: synced,
+    lyrics: lineSynced,
     format: "Auto-Synced Plain",
     songwriters: [],
-    hasWordTiming: true,
+    hasWordTiming: syncMode === "word",
+    effectiveSyncMode: syncMode,
   };
 }
 
@@ -151,7 +212,6 @@ export async function extractPaletteFromImage(
         ctx.drawImage(img, 0, 0, size, size);
         const { data } = ctx.getImageData(0, 0, size, size);
 
-        // Sample 4 quadrants to preserve natural spatial color variation
         const quadrants = [
           [0, 0, 16, 16],
           [16, 0, 32, 16],
@@ -175,7 +235,6 @@ export async function extractPaletteFromImage(
             }
           }
           if (count === 0) return "#4a433a";
-          // Slightly darken/desaturate overly bright whites so white lyrics always pop
           let rr = Math.round(r / count);
           let gg = Math.round(g / count);
           let bb = Math.round(b / count);

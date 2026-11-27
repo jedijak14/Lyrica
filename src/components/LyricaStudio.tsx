@@ -1,27 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Music,
-  Image as ImageIcon,
-  FileText,
-  Sparkles,
-  Download,
-  Play,
-  Pause,
-  RotateCcw,
-  User,
-  LogOut,
-  Film,
-  Waves,
-  Globe,
-  Search,
-  Check,
-  Loader2,
-  Sliders,
-  Layers,
-  XCircle,
-} from "lucide-react";
+import { Play, Pause, RotateCcw } from "lucide-react";
 import { BraccatoPreview } from "./BraccatoPreview";
 import { BraccatoLyricsEditor } from "./BraccatoLyricsEditor";
 import { AuthModal } from "./AuthModal";
@@ -35,6 +15,7 @@ import {
 import {
   extractPaletteFromImage,
   parseLyricsWithBraccato,
+  type LyricSyncMode,
 } from "@/lib/lyrics-utils";
 import { LYRIC_THEMES, PUBLIC_TEMPLATES } from "@/lib/templates";
 import {
@@ -66,23 +47,24 @@ export function LyricaStudio() {
   const [artist, setArtist] = useState(DEMO_TRACK_META.artist);
   const [audioUrl, setAudioUrl] = useState<string>("");
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [audioFileName, setAudioFileName] = useState<string>("Demo Synth Track (Into The Wild)");
+  const [audioFileName, setAudioFileName] = useState<string>("quiet-tide-demo.wav");
   const [durationSec, setDurationSec] = useState<number>(DEMO_TRACK_META.durationSec);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
 
   const [coverArtUrl, setCoverArtUrl] = useState<string>(() => createDemoCoverDataUrl());
-  const [coverArtName, setCoverArtName] = useState<string>("Editorial Cover Card");
+  const [coverArtName, setCoverArtName] = useState<string>("coastal-cover.svg");
   const [dominantColors, setDominantColors] = useState<[string, string, string, string]>([
-    "#6d6253",
-    "#4b4237",
-    "#938775",
-    "#241f19",
+    "#5d6d78",
+    "#3a4752",
+    "#829099",
+    "#1e262d",
   ]);
 
-  // Lyrics state
+  // Lyrics state — defaults to smooth Line-by-Line wave scroll ("line")
   const [lyricsRaw, setLyricsRaw] = useState<string>(DEMO_SYNCED_LYRICS);
-  const [songKey, setSongKey] = useState<string>("demo-into-the-wild");
+  const [syncMode, setSyncMode] = useState<LyricSyncMode>("line");
+  const [songKey, setSongKey] = useState<string>("demo-quiet-tide");
   const [fetchingLyrics, setFetchingLyrics] = useState(false);
   const [lyricsNotice, setLyricsNotice] = useState<string | null>(null);
 
@@ -112,6 +94,7 @@ export function LyricaStudio() {
     filename: string;
     resolutionLabel: string;
     sizeBytes: number;
+    mimeType: string;
   } | null>(null);
 
   const abortExportRef = useRef<AbortController | null>(null);
@@ -145,7 +128,6 @@ export function LyricaStudio() {
     };
   }, [coverArtUrl]);
 
-  // Check logged-in session on mount
   const refreshLibrary = useCallback(async (currentUser: UserProfile | null) => {
     if (!currentUser) {
       setSavedVideos([]);
@@ -185,10 +167,10 @@ export function LyricaStudio() {
       .catch(() => {});
   }, [refreshLibrary]);
 
-  // Parse lyrics via @braccato/parsers
+  // Parse lyrics via @braccato/parsers honoring smooth line-by-line wave mode
   const parsedLyricsInfo = useMemo(
-    () => parseLyricsWithBraccato(lyricsRaw, durationSec * 1000),
-    [lyricsRaw, durationSec]
+    () => parseLyricsWithBraccato(lyricsRaw, durationSec * 1000, syncMode),
+    [lyricsRaw, durationSec, syncMode]
   );
 
   // Audio upload handler
@@ -255,10 +237,10 @@ export function LyricaStudio() {
       } else if (data.raw) {
         setLyricsRaw(data.raw);
         setSongKey(`fetched-${Date.now()}`);
-        setLyricsNotice(`Fetched synced lyrics from ${data.source}`);
+        setLyricsNotice(`Loaded from ${data.source}`);
       }
     } catch {
-      setLyricsNotice("Could not reach lyric provider. Paste LRC/TTML/Plain directly.");
+      setLyricsNotice("Could not reach lyric provider. Paste LRC, TTML, or plain text.");
     } finally {
       setFetchingLyrics(false);
     }
@@ -302,7 +284,7 @@ export function LyricaStudio() {
     setCurrentTime(0);
   };
 
-  // Generate full lyric video at chosen resolution (360p, 480p, 720p, 1080p, 1440p, 4K)
+  // Render lag-free MP4 lyric video at chosen resolution
   const handleGenerateVideo = async () => {
     const resSpec =
       RESOLUTIONS.find((r) => r.id === selectedResolution) || RESOLUTIONS[3];
@@ -313,7 +295,7 @@ export function LyricaStudio() {
 
     setIsGenerating(true);
     setGenerationProgress(2);
-    setGenerationStage(`Initializing ${resSpec.label} Braccato render pipeline...`);
+    setGenerationStage(`Preparing ${resSpec.label} MP4 pipeline...`);
 
     const abortController = new AbortController();
     abortExportRef.current = abortController;
@@ -342,6 +324,7 @@ export function LyricaStudio() {
         dominantColors,
         lyricThemeId,
         layoutStyle,
+        syncMode: parsedLyricsInfo.effectiveSyncMode,
         maxExportSeconds: maxSec,
         signal: abortController.signal,
         onProgress: (pct, stage) => {
@@ -366,9 +349,9 @@ export function LyricaStudio() {
         filename,
         resolutionLabel: resSpec.label,
         sizeBytes: blob.size,
+        mimeType,
       });
 
-      // If logged in, save to user's account library (both API + IndexedDB high-res vault)
       if (user) {
         const record: SavedLyricVideo = {
           id: `vid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -408,7 +391,7 @@ export function LyricaStudio() {
     } catch (err) {
       if ((err as Error)?.name !== "AbortError") {
         setLyricsNotice(
-          `Render notice: ${(err as Error)?.message || "Could not complete export."}`
+          `Export failed: ${(err as Error)?.message || "Could not complete render."}`
         );
       }
     } finally {
@@ -445,7 +428,7 @@ export function LyricaStudio() {
       setSelectedTemplate({
         id: "custom-url",
         name: "Custom Public Video",
-        subtitle: "Loaded from saved video preset",
+        subtitle: "Loaded from saved video",
         sourceLabel: "Public URL",
         videoUrl: video.customVideoUrl,
         fallbackColors: video.dominantColors,
@@ -477,8 +460,8 @@ export function LyricaStudio() {
   };
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
-      {/* Hidden bound HTMLAudioElement driving <braccato-lyrics> */}
+    <div className="min-h-screen bg-[#f7f5f2] text-[#1c1917] flex flex-col">
+      {/* Bound HTMLAudioElement driving <braccato-lyrics> */}
       <audio
         ref={setAudioRefCallback}
         src={audioUrl || undefined}
@@ -494,95 +477,70 @@ export function LyricaStudio() {
         onEnded={() => setIsPlaying(false)}
       />
 
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#09090b]/85 backdrop-blur-xl">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-white via-zinc-200 to-zinc-400 text-zinc-950 flex items-center justify-center font-black text-base shadow">
-              L
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-base tracking-tight text-white">
-                  Lyrica
-                </span>
-                <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-zinc-300 border border-white/10">
-                  Powered by Braccato
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-400 hidden sm:block">
-                Word-by-word synchronized lyric video studio · 360p to 4K UHD
-              </p>
-            </div>
-          </div>
-
-          {/* Center Navigation Switcher */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-900 border border-white/10">
+      {/* Clean Editorial Header */}
+      <header className="sticky top-0 z-40 border-b border-[#1c1917]/10 bg-[#f7f5f2]/92 backdrop-blur-md">
+        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-baseline gap-6">
             <button
               type="button"
               onClick={() => setActiveNavTab("studio")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 ${
-                activeNavTab === "studio"
-                  ? "bg-white text-zinc-950 shadow"
-                  : "text-zinc-400 hover:text-white"
-              }`}
+              className="font-semibold text-base tracking-tight text-[#1c1917]"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              Generator Studio
+              lyrica
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!user) {
-                  setAuthInitialMode("login");
-                  setAuthModalOpen(true);
-                } else {
-                  setActiveNavTab("library");
-                }
-              }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 ${
-                activeNavTab === "library"
-                  ? "bg-white text-zinc-950 shadow"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              <Film className="w-3.5 h-3.5" />
-              My Lyric Videos
-              {user && savedVideos.length > 0 && (
-                <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                    activeNavTab === "library"
-                      ? "bg-zinc-950 text-white"
-                      : "bg-white/15 text-white"
-                  }`}
-                >
-                  {savedVideos.length}
-                </span>
-              )}
-            </button>
+
+            <nav className="flex items-center gap-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setActiveNavTab("studio")}
+                className={`px-2.5 py-1 rounded-md font-medium transition ${
+                  activeNavTab === "studio"
+                    ? "bg-[#1c1917] text-white"
+                    : "text-[#57534e] hover:text-[#1c1917]"
+                }`}
+              >
+                Studio
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    setAuthInitialMode("login");
+                    setAuthModalOpen(true);
+                  } else {
+                    setActiveNavTab("library");
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-md font-medium transition inline-flex items-center gap-1.5 ${
+                  activeNavTab === "library"
+                    ? "bg-[#1c1917] text-white"
+                    : "text-[#57534e] hover:text-[#1c1917]"
+                }`}
+              >
+                Library
+                {user && savedVideos.length > 0 && (
+                  <span className="font-mono text-[11px] opacity-75">
+                    ({savedVideos.length})
+                  </span>
+                )}
+              </button>
+            </nav>
           </div>
 
-          {/* Right Account Controls */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 text-xs">
             {user ? (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveNavTab("library")}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-white transition"
-                >
-                  <User className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="max-w-[130px] truncate">{user.displayName}</span>
-                </button>
+              <>
+                <span className="text-[#57534e] hidden sm:inline">
+                  {user.displayName}
+                </span>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-400 hover:text-white transition"
-                  title="Sign out"
+                  className="px-2.5 py-1 rounded-md border border-[#1c1917]/15 text-[#57534e] hover:text-[#1c1917] hover:bg-white transition"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  Sign out
                 </button>
-              </div>
+              </>
             ) : (
               <>
                 <button
@@ -591,9 +549,9 @@ export function LyricaStudio() {
                     setAuthInitialMode("login");
                     setAuthModalOpen(true);
                   }}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-zinc-300 hover:text-white hover:bg-white/5 transition"
+                  className="px-2.5 py-1 rounded-md text-[#57534e] hover:text-[#1c1917] transition"
                 >
-                  Log In
+                  Sign in
                 </button>
                 <button
                   type="button"
@@ -601,9 +559,9 @@ export function LyricaStudio() {
                     setAuthInitialMode("register");
                     setAuthModalOpen(true);
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-white text-zinc-950 hover:bg-zinc-200 text-xs font-semibold transition shadow"
+                  className="px-3 py-1.5 rounded-md bg-[#1c1917] text-white hover:bg-[#292524] font-medium transition"
                 >
-                  Create Account
+                  Create account
                 </button>
               </>
             )}
@@ -612,25 +570,24 @@ export function LyricaStudio() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
+      <main className="flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-6 py-6">
         {activeNavTab === "library" && user ? (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#1c1917]/10">
               <div>
-                <h1 className="text-2xl font-bold text-white">
-                  {user.displayName}&apos;s Lyric Video Library
+                <h1 className="text-xl font-semibold tracking-tight text-[#1c1917]">
+                  Saved Videos
                 </h1>
-                <p className="text-sm text-zinc-400 mt-0.5">
-                  Signed in as {user.email} · Watch, download, or reopen any of your Braccato lyric videos.
+                <p className="text-xs text-[#57534e] mt-0.5">
+                  {user.email}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveNavTab("studio")}
-                className="px-4 py-2.5 rounded-xl bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-200 transition inline-flex items-center gap-2 self-start"
+                className="px-3.5 py-2 rounded-lg bg-[#1c1917] text-white font-medium text-xs hover:bg-[#292524] transition self-start"
               >
-                <Sparkles className="w-4 h-4" />
-                Create New Lyric Video
+                Back to studio
               </button>
             </div>
 
@@ -642,13 +599,13 @@ export function LyricaStudio() {
           </div>
         ) : (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            {/* LEFT / TOP STAGE: Live Braccato Video Canvas + Transport + Export HUD */}
-            <div className="xl:col-span-7 xl:sticky xl:top-22 space-y-4">
+            {/* LEFT STAGE: Live Braccato Video Frame + Playback & MP4 Export Bar */}
+            <div className="xl:col-span-7 xl:sticky xl:top-20 space-y-3">
               <BraccatoPreview
                 audioElement={audioElState}
                 lyrics={parsedLyricsInfo.lyrics}
                 songwriters={parsedLyricsInfo.songwriters}
-                songKey={songKey}
+                songKey={`${songKey}-${parsedLyricsInfo.effectiveSyncMode}`}
                 coverArtUrl={coverArtUrl}
                 title={title}
                 artist={artist}
@@ -663,20 +620,20 @@ export function LyricaStudio() {
                 resolutionBadge={currentResSpec.label}
               />
 
-              {/* Audio Scrubber & Playback Controls */}
-              <div className="rounded-2xl bg-zinc-900/75 border border-white/10 p-4 space-y-3">
+              {/* Transport & Export Bar */}
+              <div className="rounded-xl bg-white border border-[#1c1917]/12 p-4 space-y-3.5">
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
                     onClick={togglePlay}
                     disabled={isGenerating}
-                    className="w-10 h-10 rounded-xl bg-white text-zinc-950 hover:bg-zinc-200 transition flex items-center justify-center shrink-0 disabled:opacity-50"
+                    className="w-9 h-9 rounded-lg bg-[#1c1917] text-white hover:bg-[#292524] transition flex items-center justify-center shrink-0 disabled:opacity-40"
                     aria-label={isPlaying ? "Pause" : "Play"}
                   >
                     {isPlaying ? (
-                      <Pause className="w-4 h-4 fill-current" />
+                      <Pause className="w-3.5 h-3.5 fill-current" />
                     ) : (
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                     )}
                   </button>
 
@@ -684,41 +641,39 @@ export function LyricaStudio() {
                     type="button"
                     onClick={restartTrack}
                     disabled={isGenerating}
-                    className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 flex items-center justify-center shrink-0 disabled:opacity-50"
+                    className="w-9 h-9 rounded-lg border border-[#1c1917]/15 text-[#57534e] hover:text-[#1c1917] hover:bg-[#f7f5f2] flex items-center justify-center shrink-0 disabled:opacity-40"
                     title="Restart from 0:00"
                   >
-                    <RotateCcw className="w-4 h-4" />
+                    <RotateCcw className="w-3.5 h-3.5" />
                   </button>
 
-                  <div className="flex-1 flex items-center gap-3">
-                    <span className="text-xs font-mono text-zinc-400 tabular-nums w-10 text-right">
-                      {formatClock(currentTime)}
-                    </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(1, durationSec)}
-                      step={0.05}
-                      value={Math.min(currentTime, durationSec)}
-                      disabled={isGenerating}
-                      onChange={(e) => {
-                        const next = Number(e.target.value);
-                        setCurrentTime(next);
-                        if (audioRef.current) {
-                          audioRef.current.currentTime = next;
-                        }
-                      }}
-                      className="flex-1 accent-white h-1.5 bg-zinc-800 rounded-lg cursor-pointer"
-                    />
-                    <span className="text-xs font-mono text-zinc-400 tabular-nums w-10">
-                      {formatClock(durationSec)}
-                    </span>
-                  </div>
+                  <span className="text-xs font-mono text-[#57534e] tabular-nums w-10 text-right">
+                    {formatClock(currentTime)}
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(1, durationSec)}
+                    step={0.05}
+                    value={Math.min(currentTime, durationSec)}
+                    disabled={isGenerating}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      setCurrentTime(next);
+                      if (audioRef.current) {
+                        audioRef.current.currentTime = next;
+                      }
+                    }}
+                    className="flex-1 accent-[#1c1917] h-1.5 bg-[#e7e4de] rounded-lg cursor-pointer"
+                  />
+                  <span className="text-xs font-mono text-[#78716c] tabular-nums w-10">
+                    {formatClock(durationSec)}
+                  </span>
                 </div>
 
-                {/* Resolution Selector + Generate Action Bar */}
-                <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                {/* Resolution & Render Controls */}
+                <div className="pt-3 border-t border-[#1c1917]/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1">
                     {RESOLUTIONS.map((res) => {
                       const active = selectedResolution === res.id;
                       return (
@@ -727,14 +682,14 @@ export function LyricaStudio() {
                           type="button"
                           disabled={isGenerating}
                           onClick={() => setSelectedResolution(res.id)}
-                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition border ${
+                          className={`px-2.5 py-1 rounded-md text-xs font-mono transition ${
                             active
-                              ? "bg-white text-zinc-950 border-white shadow"
-                              : "bg-zinc-950/80 text-zinc-300 border-white/10 hover:border-white/25"
+                              ? "bg-[#1c1917] text-white font-medium"
+                              : "bg-[#f7f5f2] text-[#57534e] hover:text-[#1c1917]"
                           }`}
                           title={res.description}
                         >
-                          {res.id === "4k" ? "4K UHD" : res.id}
+                          {res.id === "4k" ? "4K" : res.id}
                         </button>
                       );
                     })}
@@ -747,49 +702,44 @@ export function LyricaStudio() {
                       onChange={(e) =>
                         setExportDurationCap(e.target.value as "full" | "15" | "30")
                       }
-                      className="px-2.5 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs text-zinc-300 focus:outline-none"
-                      title="Choose full song or quick clip export"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#f7f5f2] border border-[#1c1917]/15 text-xs text-[#1c1917] focus:outline-none"
                     >
-                      <option value="full">Full Track</option>
-                      <option value="15">Quick 15s Clip</option>
-                      <option value="30">30s Highlight</option>
+                      <option value="full">Full length</option>
+                      <option value="15">First 15s</option>
+                      <option value="30">First 30s</option>
                     </select>
 
                     {isGenerating ? (
                       <button
                         type="button"
                         onClick={handleCancelGeneration}
-                        className="px-4 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-200 text-xs font-semibold transition inline-flex items-center gap-1.5"
+                        className="px-3.5 py-1.5 rounded-lg border border-[#b91c1c]/30 bg-[#fef2f2] text-[#b91c1c] text-xs font-medium transition"
                       >
-                        <XCircle className="w-4 h-4" />
                         Cancel
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={handleGenerateVideo}
-                        className="px-4 py-2 rounded-xl bg-white text-zinc-950 hover:bg-zinc-200 font-bold text-xs transition shadow-lg inline-flex items-center justify-center gap-2"
+                        className="px-4 py-1.5 rounded-lg bg-[#1c1917] text-white hover:bg-[#292524] font-medium text-xs transition"
                       >
-                        <Sparkles className="w-4 h-4" />
-                        Generate {currentResSpec.id === "4k" ? "4K" : currentResSpec.id} Video
+                        Export {currentResSpec.id === "4k" ? "4K" : currentResSpec.id} MP4
                       </button>
                     )}
                   </div>
                 </div>
 
-                {/* Completed Render Download Banner */}
+                {/* Completed Export Banner */}
                 {lastExportResult && !isGenerating && (
-                  <div className="mt-2 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                        <Check className="w-4 h-4" />
-                        {lastExportResult.resolutionLabel} Lyric Video Ready!
+                  <div className="p-3 rounded-lg bg-[#f7f5f2] border border-[#1c1917]/12 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-xs">
+                      <p className="font-medium text-[#1c1917]">
+                        {lastExportResult.filename} ({(lastExportResult.sizeBytes / (1024 * 1024)).toFixed(1)} MB)
                       </p>
-                      <p className="text-[11px] text-zinc-300 mt-0.5">
-                        {(lastExportResult.sizeBytes / (1024 * 1024)).toFixed(2)} MB ·{" "}
+                      <p className="text-[#78716c] mt-0.5">
                         {user
-                          ? "Saved automatically to My Lyric Videos."
-                          : "Create an account or log in to save videos to your library."}
+                          ? "Saved to your library."
+                          : "Sign in to keep a copy in your library."}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -800,18 +750,17 @@ export function LyricaStudio() {
                             setAuthInitialMode("register");
                             setAuthModalOpen(true);
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition"
+                          className="px-3 py-1.5 rounded-md border border-[#1c1917]/15 bg-white text-[#1c1917] text-xs font-medium hover:bg-[#efece7] transition"
                         >
-                          Save to Account
+                          Save to account
                         </button>
                       )}
                       <a
                         href={lastExportResult.url}
                         download={lastExportResult.filename}
-                        className="px-3.5 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 hover:bg-emerald-300 text-xs font-bold transition inline-flex items-center gap-1.5"
+                        className="px-3.5 py-1.5 rounded-md bg-[#1c1917] text-white hover:bg-[#292524] text-xs font-medium transition"
                       >
-                        <Download className="w-3.5 h-3.5" />
-                        Download Video
+                        Download
                       </a>
                     </div>
                   </div>
@@ -819,32 +768,27 @@ export function LyricaStudio() {
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Step-by-Step Studio Inspector (Uploads, Braccato Lyrics, Public Templates, Styles) */}
-            <div className="xl:col-span-5 space-y-5">
-              {/* Section 1: Upload Audio, Cover Art & Track Metadata */}
-              <section className="rounded-2xl bg-zinc-900/70 border border-white/10 p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Music className="w-4 h-4 text-sky-400" />
-                    1. Upload Audio & Cover Art
+            {/* RIGHT COLUMN: Clean Inspector */}
+            <div className="xl:col-span-5 space-y-4">
+              {/* Track & Artwork */}
+              <section className="rounded-xl bg-white border border-[#1c1917]/12 p-5 space-y-4">
+                <div className="flex items-baseline justify-between">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[#57534e]">
+                    Audio & Artwork
                   </h2>
-                  <span className="text-[11px] text-zinc-400">MP3, WAV, FLAC, M4A, PNG, JPG</span>
+                  <span className="text-[11px] font-mono text-[#78716c]">
+                    MP3 · WAV · FLAC · PNG · JPG
+                  </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Audio Dropzone */}
-                  <label className="group cursor-pointer rounded-xl border border-dashed border-white/15 hover:border-white/35 bg-zinc-950/60 p-3.5 flex items-center gap-3 transition">
-                    <div className="w-10 h-10 rounded-lg bg-sky-500/15 text-sky-300 flex items-center justify-center shrink-0">
-                      <Music className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-white group-hover:underline">
-                        Upload Audio File
-                      </p>
-                      <p className="text-[11px] text-zinc-400 truncate">
-                        {audioFileName}
-                      </p>
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label className="cursor-pointer rounded-lg border border-[#1c1917]/15 hover:border-[#1c1917]/40 bg-[#fcfbf9] px-3 py-2.5 block transition">
+                    <span className="block text-xs font-medium text-[#1c1917]">
+                      Choose audio
+                    </span>
+                    <span className="block text-[11px] font-mono text-[#78716c] truncate mt-0.5">
+                      {audioFileName}
+                    </span>
                     <input
                       type="file"
                       accept="audio/*"
@@ -853,24 +797,20 @@ export function LyricaStudio() {
                     />
                   </label>
 
-                  {/* Cover Art Dropzone */}
-                  <label className="group cursor-pointer rounded-xl border border-dashed border-white/15 hover:border-white/35 bg-zinc-950/60 p-3.5 flex items-center gap-3 transition">
-                    <div className="w-10 h-10 rounded-lg bg-white p-0.5 shrink-0 overflow-hidden">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={coverArtUrl}
-                        alt="Cover preview"
-                        className="w-full h-full object-cover rounded-[5px]"
-                      />
-                    </div>
+                  <label className="cursor-pointer rounded-lg border border-[#1c1917]/15 hover:border-[#1c1917]/40 bg-[#fcfbf9] px-3 py-2.5 flex items-center gap-2.5 transition">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={coverArtUrl}
+                      alt=""
+                      className="w-8 h-8 rounded object-cover border border-[#1c1917]/10 shrink-0"
+                    />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-white group-hover:underline flex items-center gap-1">
-                        <ImageIcon className="w-3.5 h-3.5 text-amber-300" />
-                        Upload Cover Art
-                      </p>
-                      <p className="text-[11px] text-zinc-400 truncate">
+                      <span className="block text-xs font-medium text-[#1c1917]">
+                        Choose cover
+                      </span>
+                      <span className="block text-[11px] font-mono text-[#78716c] truncate">
                         {coverArtName}
-                      </p>
+                      </span>
                     </div>
                     <input
                       type="file"
@@ -881,60 +821,74 @@ export function LyricaStudio() {
                   </label>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-medium text-zinc-400 mb-1">
-                      Song Title
+                    <label className="block text-[11px] text-[#57534e] mb-1">
+                      Title
                     </label>
                     <input
                       type="text"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="Song Title"
-                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs text-white focus:outline-none focus:border-white/30"
+                      placeholder="Track title"
+                      className="w-full px-3 py-1.5 rounded-lg bg-[#fcfbf9] border border-[#1c1917]/15 text-xs text-[#1c1917] focus:outline-none focus:border-[#1c1917]/45"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-zinc-400 mb-1">
-                      Artist Name
+                    <label className="block text-[11px] text-[#57534e] mb-1">
+                      Artist
                     </label>
                     <input
                       type="text"
                       value={artist}
                       onChange={(e) => setArtist(e.target.value)}
-                      placeholder="Artist Name"
-                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs text-white focus:outline-none focus:border-white/30"
+                      placeholder="Artist"
+                      className="w-full px-3 py-1.5 rounded-lg bg-[#fcfbf9] border border-[#1c1917]/15 text-xs text-[#1c1917] focus:outline-none focus:border-[#1c1917]/45"
                     />
                   </div>
                 </div>
               </section>
 
-              {/* Section 2: Braccato Lyrics Input & Parser */}
-              <section className="rounded-2xl bg-zinc-900/70 border border-white/10 p-5 space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-amber-300" />
-                    2. Braccato Lyrics Engine
+              {/* Lyrics & Motion Mode */}
+              <section className="rounded-xl bg-white border border-[#1c1917]/12 p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[#57534e]">
+                    Lyrics
                   </h2>
-                  <div className="flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-white/10 text-[10px] font-semibold text-zinc-200">
-                      Detected: {parsedLyricsInfo.format}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">
-                      {parsedLyricsInfo.lyrics.length} lines
-                    </span>
-                  </div>
+                  <span className="text-[11px] font-mono text-[#78716c]">
+                    {parsedLyricsInfo.format} · {parsedLyricsInfo.lyrics.length} lines
+                  </span>
                 </div>
 
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  Upload or paste <strong>TTML</strong>, <strong>LRC</strong> (line or word-synced),{" "}
-                  <strong>SRT</strong>, <strong>QRC</strong>, or <strong>Plain lyrics</strong> (auto-timed word-by-word across your audio).
-                </p>
+                {/* Smooth Wave Line Scroll vs Word-by-Word selector */}
+                <div className="flex items-center justify-between gap-2 p-1 rounded-lg bg-[#f7f5f2] border border-[#1c1917]/10">
+                  <button
+                    type="button"
+                    onClick={() => setSyncMode("line")}
+                    className={`flex-1 py-1.5 px-2.5 rounded-md text-xs font-medium transition ${
+                      syncMode === "line"
+                        ? "bg-white text-[#1c1917] shadow-xs"
+                        : "text-[#57534e] hover:text-[#1c1917]"
+                    }`}
+                  >
+                    Line Wave Scroll
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSyncMode("word")}
+                    className={`flex-1 py-1.5 px-2.5 rounded-md text-xs font-medium transition ${
+                      syncMode === "word"
+                        ? "bg-white text-[#1c1917] shadow-xs"
+                        : "text-[#57534e] hover:text-[#1c1917]"
+                    }`}
+                  >
+                    Word Sync
+                  </button>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white transition inline-flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5" />
-                    Upload Lyrics File
+                  <label className="cursor-pointer px-2.5 py-1.5 rounded-md border border-[#1c1917]/15 bg-[#fcfbf9] hover:bg-[#efece7] text-xs text-[#1c1917] transition">
+                    Import .lrc / .ttml / .srt / .txt
                     <input
                       type="file"
                       accept=".lrc,.ttml,.xml,.srt,.qrc,.txt,text/plain"
@@ -947,69 +901,68 @@ export function LyricaStudio() {
                     type="button"
                     onClick={handleAutoFetchLyrics}
                     disabled={fetchingLyrics}
-                    className="px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/25 text-sky-200 text-xs font-medium transition inline-flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-2.5 py-1.5 rounded-md border border-[#1c1917]/15 bg-[#fcfbf9] hover:bg-[#efece7] text-xs text-[#1c1917] transition disabled:opacity-50"
                   >
-                    {fetchingLyrics ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Globe className="w-3.5 h-3.5" />
-                    )}
-                    Auto-Fetch Synced Lyrics
+                    {fetchingLyrics ? "Searching..." : "Find synced lyrics"}
                   </button>
                 </div>
 
                 {lyricsNotice && (
-                  <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-[11px] text-zinc-300">
+                  <p className="text-[11px] font-mono text-[#57534e] bg-[#f7f5f2] px-2.5 py-1.5 rounded-md">
                     {lyricsNotice}
-                  </div>
+                  </p>
                 )}
 
                 <BraccatoLyricsEditor
                   value={lyricsRaw}
-                  onChange={(val) => {
-                    setLyricsRaw(val);
-                  }}
-                  placeholder="Paste LRC, TTML, SRT, QRC, or plain lyrics here..."
+                  onChange={setLyricsRaw}
+                  placeholder="[00:01.00] Paste LRC, TTML, SRT, or plain lyrics..."
                 />
               </section>
 
-              {/* Section 3: Background Templates (Cover Blur, Ocean Waves, Public Website Search) */}
-              <section className="rounded-2xl bg-zinc-900/70 border border-white/10 p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Waves className="w-4 h-4 text-cyan-400" />
-                    3. Background Templates
+              {/* Background Templates (Cover Blur, Ocean Waves, Public Search) */}
+              <section className="rounded-xl bg-white border border-[#1c1917]/12 p-5 space-y-3.5">
+                <div className="flex items-baseline justify-between">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[#57534e]">
+                    Background
                   </h2>
-                  <span className="text-[11px] text-zinc-400">Public Web & Cover Mesh</span>
+                  <span className="text-[11px] text-[#78716c]">
+                    Cover blur & public footage
+                  </span>
                 </div>
 
-                {/* Curated Presets Grid */}
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   {PUBLIC_TEMPLATES.map((tpl) => {
-                    const isSelected = selectedTemplate.id === tpl.id && !discoveredTemplates.some((d) => d.videoUrl === selectedTemplate.videoUrl && selectedTemplate.id === "custom-url");
+                    const isSelected =
+                      selectedTemplate.id === tpl.id &&
+                      !discoveredTemplates.some(
+                        (d) =>
+                          d.videoUrl === selectedTemplate.videoUrl &&
+                          selectedTemplate.id === "custom-url"
+                      );
                     return (
                       <button
                         key={tpl.id}
                         type="button"
                         onClick={() => setSelectedTemplate(tpl)}
-                        className={`group relative text-left rounded-xl p-3 border transition overflow-hidden ${
+                        className={`text-left rounded-lg p-2.5 border transition ${
                           isSelected
-                            ? "border-white bg-white/10 shadow"
-                            : "border-white/10 bg-zinc-950/60 hover:border-white/25"
+                            ? "border-[#1c1917] bg-[#f7f5f2]"
+                            : "border-[#1c1917]/12 bg-[#fcfbf9] hover:border-[#1c1917]/30"
                         }`}
                       >
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex items-center gap-2">
                           <span
-                            className="w-3 h-3 rounded-full shrink-0 border border-white/30"
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{
                               background: `linear-gradient(135deg, ${tpl.fallbackColors[0]}, ${tpl.fallbackColors[1]})`,
                             }}
                           />
-                          <span className="text-xs font-semibold text-white truncate">
+                          <span className="text-xs font-medium text-[#1c1917] truncate">
                             {tpl.name}
                           </span>
                         </div>
-                        <p className="text-[11px] text-zinc-400 line-clamp-2 leading-snug">
+                        <p className="text-[11px] text-[#78716c] line-clamp-1 mt-0.5">
                           {tpl.subtitle}
                         </p>
                       </button>
@@ -1017,45 +970,34 @@ export function LyricaStudio() {
                   })}
                 </div>
 
-                {/* Live Public Website Video Search (Wikimedia Commons Public Media) */}
-                <div className="pt-3 border-t border-white/10 space-y-2.5">
-                  <label className="block text-xs font-semibold text-zinc-200">
-                    Fetch Live Background Videos from Public Websites
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={publicSearchQuery}
-                        onChange={(e) => setPublicSearchQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            handleSearchPublicTemplates();
-                          }
-                        }}
-                        placeholder="Search e.g. ocean waves, beach sunset, clouds, stars..."
-                        className="w-full pl-8.5 pr-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/30"
-                      />
-                    </div>
+                {/* Public Website Video Search */}
+                <div className="pt-3 border-t border-[#1c1917]/10 space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={publicSearchQuery}
+                      onChange={(e) => setPublicSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleSearchPublicTemplates();
+                        }
+                      }}
+                      placeholder="Search public videos (ocean waves, sunset, clouds...)"
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-[#fcfbf9] border border-[#1c1917]/15 text-xs text-[#1c1917] placeholder:text-[#a8a29e] focus:outline-none focus:border-[#1c1917]/45"
+                    />
                     <button
                       type="button"
                       onClick={() => handleSearchPublicTemplates()}
                       disabled={searchingTemplates}
-                      className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition inline-flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg border border-[#1c1917]/15 bg-[#f7f5f2] hover:bg-[#efece7] text-xs font-medium text-[#1c1917] transition"
                     >
-                      {searchingTemplates ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        "Fetch"
-                      )}
+                      {searchingTemplates ? "..." : "Search"}
                     </button>
                   </div>
 
-                  {/* Quick topic chips */}
                   <div className="flex flex-wrap gap-1.5">
-                    {["ocean waves", "sunset beach", "northern lights", "clouds timelapse", "raindrops"].map(
+                    {["ocean waves", "sunset beach", "clouds", "northern lights", "rain"].map(
                       (chip) => (
                         <button
                           key={chip}
@@ -1064,7 +1006,7 @@ export function LyricaStudio() {
                             setPublicSearchQuery(chip);
                             handleSearchPublicTemplates(chip);
                           }}
-                          className="px-2.5 py-1 rounded-full bg-zinc-950 hover:bg-white/10 border border-white/10 text-[11px] text-zinc-300 transition"
+                          className="px-2 py-0.5 rounded bg-[#f7f5f2] hover:bg-[#efece7] text-[11px] text-[#57534e] transition"
                         >
                           {chip}
                         </button>
@@ -1073,7 +1015,7 @@ export function LyricaStudio() {
                   </div>
 
                   {discoveredTemplates.length > 0 && (
-                    <div className="grid grid-cols-2 gap-2 pt-1 max-h-52 overflow-y-auto pr-1">
+                    <div className="grid grid-cols-2 gap-2 pt-1 max-h-44 overflow-y-auto">
                       {discoveredTemplates.map((dt, idx) => {
                         const active = selectedTemplate.videoUrl === dt.videoUrl;
                         return (
@@ -1081,131 +1023,108 @@ export function LyricaStudio() {
                             key={dt.key || `${dt.videoUrl}-${idx}`}
                             type="button"
                             onClick={() => setSelectedTemplate(dt)}
-                            className={`text-left rounded-xl p-2 border transition flex items-center gap-2.5 ${
+                            className={`text-left rounded-lg p-2 border transition flex items-center gap-2 ${
                               active
-                                ? "border-cyan-400 bg-cyan-500/10"
-                                : "border-white/10 bg-zinc-950/80 hover:border-white/25"
+                                ? "border-[#1c1917] bg-[#f7f5f2]"
+                                : "border-[#1c1917]/12 bg-[#fcfbf9] hover:border-[#1c1917]/30"
                             }`}
                           >
                             {dt.posterUrl ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
                                 src={dt.posterUrl}
-                                alt={dt.name}
-                                className="w-12 h-9 rounded object-cover shrink-0 bg-zinc-800"
+                                alt=""
+                                className="w-10 h-7 rounded object-cover shrink-0 bg-[#e7e4de]"
                               />
                             ) : (
-                              <div className="w-12 h-9 rounded bg-zinc-800 shrink-0" />
+                              <div className="w-10 h-7 rounded bg-[#e7e4de] shrink-0" />
                             )}
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-semibold text-white truncate">
-                                {dt.name}
-                              </p>
-                              <p className="text-[10px] text-zinc-400 truncate">
-                                {dt.sourceLabel}
-                              </p>
-                            </div>
+                            <span className="text-[11px] font-medium text-[#1c1917] truncate">
+                              {dt.name}
+                            </span>
                           </button>
                         );
                       })}
                     </div>
                   )}
 
-                  {/* Custom direct MP4 / WebM URL input */}
-                  <div className="pt-2">
-                    <label className="block text-[11px] text-zinc-400 mb-1">
-                      Or paste any direct public MP4 / WebM background URL:
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="url"
-                        value={customVideoUrlInput}
-                        onChange={(e) => setCustomVideoUrlInput(e.target.value)}
-                        placeholder="https://.../ocean-waves.webm"
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-zinc-950 border border-white/10 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-white/30"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!customVideoUrlInput.trim()) return;
-                          setSelectedTemplate({
-                            id: "custom-url",
-                            name: "Custom Public Video",
-                            subtitle: customVideoUrlInput.trim(),
-                            sourceLabel: "Direct Public URL",
-                            videoUrl: customVideoUrlInput.trim(),
-                            fallbackColors: dominantColors,
-                            overlayTint: "rgba(10, 14, 22, 0.42)",
-                          });
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white transition"
-                      >
-                        Apply URL
-                      </button>
-                    </div>
+                  <div className="flex gap-2 pt-1">
+                    <input
+                      type="url"
+                      value={customVideoUrlInput}
+                      onChange={(e) => setCustomVideoUrlInput(e.target.value)}
+                      placeholder="Direct MP4 / WebM URL..."
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-[#fcfbf9] border border-[#1c1917]/15 text-xs text-[#1c1917] placeholder:text-[#a8a29e] focus:outline-none focus:border-[#1c1917]/45"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!customVideoUrlInput.trim()) return;
+                        setSelectedTemplate({
+                          id: "custom-url",
+                          name: "Custom Video",
+                          subtitle: customVideoUrlInput.trim(),
+                          sourceLabel: "Direct URL",
+                          videoUrl: customVideoUrlInput.trim(),
+                          fallbackColors: dominantColors,
+                          overlayTint: "rgba(10, 14, 22, 0.42)",
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-[#1c1917]/15 bg-[#f7f5f2] hover:bg-[#efece7] text-xs font-medium text-[#1c1917] transition"
+                    >
+                      Use URL
+                    </button>
                   </div>
                 </div>
               </section>
 
-              {/* Section 4: Format Layout & Braccato Theme */}
-              <section className="rounded-2xl bg-zinc-900/70 border border-white/10 p-5 space-y-4">
-                <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-purple-400" />
-                  4. Video Layout & Braccato Styling
+              {/* Layout & Blur Styling */}
+              <section className="rounded-xl bg-white border border-[#1c1917]/12 p-5 space-y-3.5">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#57534e]">
+                  Composition & Focus
                 </h2>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-400 mb-2">
-                    Frame Composition
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { id: "split-cover", label: "Split Cover (Classic)" },
-                        { id: "minimal-card", label: "Header + Scroll" },
-                        { id: "centered-stage", label: "Cinema Stage" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setLayoutStyle(opt.id)}
-                        className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition ${
-                          layoutStyle === opt.id
-                            ? "bg-white text-zinc-950 border-white"
-                            : "bg-zinc-950/70 text-zinc-300 border-white/10 hover:border-white/25"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "split-cover", label: "Split Cover" },
+                      { id: "minimal-card", label: "Header + Scroll" },
+                      { id: "centered-stage", label: "Center Stage" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setLayoutStyle(opt.id)}
+                      className={`py-1.5 px-2 rounded-lg text-xs font-medium border transition ${
+                        layoutStyle === opt.id
+                          ? "bg-[#1c1917] text-white border-[#1c1917]"
+                          : "bg-[#fcfbf9] text-[#57534e] border-[#1c1917]/15 hover:text-[#1c1917]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-zinc-400 mb-2 flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5" />
-                    Braccato Typography & Blur Theme
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {LYRIC_THEMES.map((th) => (
-                      <button
-                        key={th.id}
-                        type="button"
-                        onClick={() => setLyricThemeId(th.id)}
-                        className={`text-left p-2.5 rounded-xl border transition ${
-                          lyricThemeId === th.id
-                            ? "border-white bg-white/10"
-                            : "border-white/10 bg-zinc-950/60 hover:border-white/25"
-                        }`}
-                      >
-                        <p className="text-xs font-semibold text-white">{th.name}</p>
-                        <p className="text-[10px] text-zinc-400 line-clamp-2 mt-0.5">
-                          {th.description}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {LYRIC_THEMES.map((th) => (
+                    <button
+                      key={th.id}
+                      type="button"
+                      onClick={() => setLyricThemeId(th.id)}
+                      className={`text-left p-2.5 rounded-lg border transition ${
+                        lyricThemeId === th.id
+                          ? "border-[#1c1917] bg-[#f7f5f2]"
+                          : "border-[#1c1917]/12 bg-[#fcfbf9] hover:border-[#1c1917]/30"
+                      }`}
+                    >
+                      <p className="text-xs font-medium text-[#1c1917]">{th.name}</p>
+                      <p className="text-[11px] text-[#78716c] line-clamp-1 mt-0.5">
+                        {th.description}
+                      </p>
+                    </button>
+                  ))}
                 </div>
               </section>
             </div>

@@ -1,16 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  Download,
-  Film,
-  Play,
-  Trash2,
-  Sparkles,
-  Clock,
-  MonitorPlay,
-  X,
-} from "lucide-react";
 import type { SavedLyricVideo } from "@/lib/types";
 import { loadVideoBlobFromVault } from "@/lib/client-vault";
 
@@ -53,7 +43,6 @@ export function VideoLibrary({
   const handleWatch = async (video: SavedLyricVideo) => {
     const blob = await loadVideoBlobFromVault(video.id);
     if (!blob) {
-      // Load project settings directly into live Braccato studio player
       onLoadPresetIntoStudio(video);
       return;
     }
@@ -83,15 +72,10 @@ export function VideoLibrary({
 
   if (videos.length === 0) {
     return (
-      <div className="rounded-2xl border border-white/10 bg-zinc-900/50 p-10 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mx-auto mb-3.5">
-          <Film className="w-6 h-6 text-zinc-400" />
-        </div>
-        <h3 className="text-base font-semibold text-white">
-          No generated lyric videos yet
-        </h3>
-        <p className="text-xs text-zinc-400 max-w-md mx-auto mt-1.5">
-          Upload your audio, lyrics, and cover art in the Studio above, pick any resolution from 360p to 4K Ultra HD, and click Generate Lyric Video to save it to your account.
+      <div className="rounded-xl border border-[#1c1917]/12 bg-white p-10 text-center">
+        <p className="text-sm font-medium text-[#1c1917]">No rendered videos yet</p>
+        <p className="text-xs text-[#78716c] max-w-md mx-auto mt-1">
+          Render any track from the workspace at 480p, 720p, 1080p, or 4K and it will appear here automatically.
         </p>
       </div>
     );
@@ -100,17 +84,16 @@ export function VideoLibrary({
   return (
     <div className="space-y-5">
       {playingVideo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="relative w-full max-w-4xl rounded-2xl bg-zinc-950 border border-white/15 overflow-hidden shadow-2xl">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
-              <div>
-                <h4 className="text-sm font-bold text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
+          <div className="relative w-full max-w-4xl rounded-xl bg-[#141414] border border-white/15 overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 text-white">
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-sm font-medium">
                   {playingVideo.meta.title} — {playingVideo.meta.artist}
-                </h4>
-                <p className="text-xs text-zinc-400">
-                  {playingVideo.meta.resolution.toUpperCase()} ({playingVideo.meta.width}×
-                  {playingVideo.meta.height}) · Braccato Synced Render
-                </p>
+                </span>
+                <span className="text-xs font-mono text-white/55">
+                  {playingVideo.meta.width}×{playingVideo.meta.height}
+                </span>
               </div>
               <button
                 type="button"
@@ -118,9 +101,9 @@ export function VideoLibrary({
                   URL.revokeObjectURL(playingVideo.url);
                   setPlayingVideo(null);
                 }}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+                className="text-xs text-white/70 hover:text-white px-2 py-1"
               >
-                <X className="w-4 h-4" />
+                Close
               </button>
             </div>
             <video
@@ -137,86 +120,72 @@ export function VideoLibrary({
         {videos.map((v) => (
           <div
             key={v.id}
-            className="group rounded-2xl border border-white/10 bg-zinc-900/65 hover:border-white/25 transition overflow-hidden flex flex-col"
+            className="rounded-xl border border-[#1c1917]/12 bg-white overflow-hidden flex flex-col"
           >
-            {/* Card preview banner */}
             <div
-              className="relative aspect-video overflow-hidden p-4 flex items-center gap-3.5"
+              className="relative aspect-video p-5 flex items-center gap-4"
               style={{
-                background: `linear-gradient(135deg, ${v.dominantColors?.[0] || "#4e463b"}, ${
-                  v.dominantColors?.[1] || "#23201b"
-                })`,
+                background: `linear-gradient(135deg, ${
+                  v.dominantColors?.[0] || "#5a5146"
+                }, ${v.dominantColors?.[1] || "#24201b"})`,
               }}
             >
-              <div className="w-20 h-20 rounded-lg bg-white p-1 shadow-xl shrink-0">
+              <div className="w-20 h-20 rounded-[6px] bg-white p-1 shadow-lg shrink-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={v.coverArtDataUrl}
                   alt={v.title}
-                  className="w-full h-full object-cover rounded"
+                  className="w-full h-full object-cover rounded-[3px]"
                 />
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-white font-bold text-sm leading-snug line-clamp-2 drop-shadow">
+              <div className="min-w-0 flex-1 text-white">
+                <p className="font-semibold text-sm leading-snug line-clamp-2">
                   {v.title}
                 </p>
                 <p className="text-white/70 text-xs truncate mt-0.5">{v.artist}</p>
-                <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                  <span className="px-2 py-0.5 rounded-md bg-black/45 text-white text-[10px] font-bold uppercase tracking-wider">
-                    {v.resolution.toUpperCase()}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-md bg-white/15 text-white/90 text-[10px] font-medium">
-                    {v.lyricsFormat}
-                  </span>
-                </div>
+                <p className="font-mono text-[11px] text-white/75 mt-2">
+                  {v.resolution.toUpperCase()} · {v.lyricsFormat}
+                </p>
               </div>
             </div>
 
-            {/* Metadata & actions */}
             <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-              <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  {formatDuration(v.durationSec)}
-                </span>
+              <div className="flex items-center justify-between text-xs font-mono text-[#78716c]">
+                <span>{formatDuration(v.durationSec)}</span>
                 <span>
                   {v.width}×{v.height}
                   {v.fileSizeBytes ? ` · ${formatBytes(v.fileSizeBytes)}` : ""}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => handleWatch(v)}
-                  className="flex-1 py-2 px-3 rounded-xl bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-200 transition inline-flex items-center justify-center gap-1.5"
+                  className="flex-1 py-1.5 px-3 rounded-lg bg-[#1c1917] text-white font-medium hover:bg-[#292524] transition"
                 >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  Watch
+                  Play
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDownload(v)}
-                  className="py-2 px-3 rounded-xl bg-white/10 text-white font-medium text-xs hover:bg-white/15 transition inline-flex items-center justify-center gap-1.5"
-                  title="Download video file"
+                  className="py-1.5 px-3 rounded-lg border border-[#1c1917]/15 text-[#1c1917] hover:bg-[#efece7] transition"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  Download
                 </button>
                 <button
                   type="button"
                   onClick={() => onLoadPresetIntoStudio(v)}
-                  className="py-2 px-3 rounded-xl bg-white/10 text-white font-medium text-xs hover:bg-white/15 transition inline-flex items-center justify-center gap-1.5"
-                  title="Open in Studio"
+                  className="py-1.5 px-2.5 rounded-lg border border-[#1c1917]/15 text-[#57534e] hover:text-[#1c1917] hover:bg-[#efece7] transition"
                 >
-                  <MonitorPlay className="w-3.5 h-3.5" />
+                  Edit
                 </button>
                 <button
                   type="button"
                   onClick={() => onDeleteVideo(v.id)}
-                  className="py-2 px-2.5 rounded-xl bg-red-500/10 text-red-300 hover:bg-red-500/20 transition"
-                  title="Delete from library"
+                  className="py-1.5 px-2.5 rounded-lg text-[#78716c] hover:text-[#b91c1c] hover:bg-[#fef2f2] transition"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete
                 </button>
               </div>
             </div>

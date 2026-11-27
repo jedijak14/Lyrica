@@ -18,14 +18,24 @@ interface BraccatoElement extends HTMLElement {
     songwriters?: string[];
     songKey?: string;
   };
+  tickOptions: {
+    smoothScroll?: boolean;
+    followPausedSeeks?: boolean;
+    passiveScrollEnabled?: boolean;
+    countEveryUserScroll?: boolean;
+  };
   source: string | HTMLMediaElement | null;
   currentTime: number;
   playing: boolean;
   theme: string;
   layout: "scroll" | "stage";
   host: {
-    getScrollElement?: () => HTMLElement;
+    getScrollElement?: () => HTMLElement | null;
   };
+  renderer: {
+    relayout: (measureLines?: boolean) => void;
+    tick: (currentTimeS: number, options?: Record<string, unknown>) => void;
+  } | null;
 }
 
 export interface BraccatoPreviewProps {
@@ -63,77 +73,110 @@ export function BraccatoPreview({
   isGenerating = false,
   generationProgress = 0,
   generationStageText = "",
-  resolutionBadge = "1080p",
 }: BraccatoPreviewProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const braccatoContainerRef = useRef<HTMLDivElement | null>(null);
   const braccatoElRef = useRef<BraccatoElement | null>(null);
   const bgVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Register <braccato-lyrics> custom element client-side once and mount into container
+  // Keep latest props in refs so async element initialization always applies fresh values
+  const latestRef = useRef({
+    audioElement,
+    lyrics,
+    songwriters,
+    songKey,
+    lyricThemeId,
+    layoutStyle,
+  });
+  latestRef.current = {
+    audioElement,
+    lyrics,
+    songwriters,
+    songKey,
+    lyricThemeId,
+    layoutStyle,
+  };
+
+  // Mount & rebuild <braccato-lyrics> cleanly whenever layoutStyle changes
+  // (since layoutStyle swaps the DOM container & scroller element).
   useEffect(() => {
     let cancelled = false;
+
     import("@braccato/core/element").then(() => {
       if (cancelled || !braccatoContainerRef.current) return;
-      if (!braccatoElRef.current) {
-        const el = document.createElement("braccato-lyrics") as BraccatoElement;
-        el.style.display = "block";
-        el.style.width = "100%";
-        if (scrollerRef.current) {
-          el.host = {
-            getScrollElement: () => scrollerRef.current as HTMLElement,
-          };
-        }
-        braccatoContainerRef.current.innerHTML = "";
-        braccatoContainerRef.current.appendChild(el);
-        braccatoElRef.current = el;
+
+      // Tear down any previous instance first so only one renderer exists in the document
+      if (braccatoElRef.current) {
+        braccatoElRef.current.remove();
+        braccatoElRef.current = null;
       }
 
-      const el = braccatoElRef.current;
-      if (el) {
-        if (audioElement) {
-          el.source = audioElement;
-        }
-        const themeObj =
-          LYRIC_THEMES.find((t) => t.id === lyricThemeId) || LYRIC_THEMES[0];
-        el.theme = themeObj.braccatoCss;
-        el.layout = layoutStyle === "centered-stage" ? "stage" : "scroll";
-        el.lyricsOptions = {
-          songwriters,
-          songKey,
+      const state = latestRef.current;
+      const el = document.createElement("braccato-lyrics") as BraccatoElement;
+      el.style.display = "block";
+      el.style.width = "100%";
+
+      // Configure properties BEFORE appending so connectedCallback builds once cleanly
+      const themeObj =
+        LYRIC_THEMES.find((t) => t.id === state.lyricThemeId) || LYRIC_THEMES[0];
+      el.theme = themeObj.braccatoCss;
+      el.layout = state.layoutStyle === "centered-stage" ? "stage" : "scroll";
+      el.tickOptions = {
+        smoothScroll: true,
+        followPausedSeeks: true,
+        passiveScrollEnabled: true,
+      };
+      if (state.layoutStyle !== "centered-stage") {
+        el.host = {
+          getScrollElement: () => scrollerRef.current,
         };
-        el.lyrics = lyrics;
       }
+      el.lyricsOptions = {
+        songwriters: state.songwriters,
+        songKey: state.songKey,
+      };
+      el.lyrics = state.lyrics;
+      if (state.audioElement) {
+        el.source = state.audioElement;
+      }
+
+      braccatoContainerRef.current.replaceChildren(el);
+      braccatoElRef.current = el;
+
+      // Ensure accurate initial line geometry after layout settles
+      requestAnimationFrame(() => {
+        if (!cancelled && braccatoElRef.current === el) {
+          el.renderer?.relayout(true);
+        }
+      });
     });
 
     return () => {
       cancelled = true;
+      if (braccatoElRef.current) {
+        braccatoElRef.current.remove();
+        braccatoElRef.current = null;
+      }
     };
-  }, []);
+  }, [layoutStyle]);
 
-  // Sync audio source
+  // Sync audio source changes
   useEffect(() => {
     const el = braccatoElRef.current;
     if (!el) return;
     el.source = audioElement;
   }, [audioElement]);
 
-  // Sync theme & layout
+  // Sync theme changes
   useEffect(() => {
     const el = braccatoElRef.current;
     if (!el) return;
     const themeObj =
       LYRIC_THEMES.find((t) => t.id === lyricThemeId) || LYRIC_THEMES[0];
     el.theme = themeObj.braccatoCss;
-    el.layout = layoutStyle === "centered-stage" ? "stage" : "scroll";
-    if (scrollerRef.current && layoutStyle !== "centered-stage") {
-      el.host = {
-        getScrollElement: () => scrollerRef.current as HTMLElement,
-      };
-    }
-  }, [lyricThemeId, layoutStyle]);
+  }, [lyricThemeId]);
 
-  // Sync parsed lyrics
+  // Sync lyrics changes
   useEffect(() => {
     const el = braccatoElRef.current;
     if (!el) return;
@@ -142,39 +185,42 @@ export function BraccatoPreview({
       songKey,
     };
     el.lyrics = lyrics;
+    requestAnimationFrame(() => {
+      el.renderer?.relayout(true);
+    });
   }, [lyrics, songwriters, songKey]);
 
   const activeVideoSrc =
-    template.id === "custom-url" ? customVideoUrl || template.videoUrl : template.videoUrl;
+    template.id === "custom-url"
+      ? customVideoUrl || template.videoUrl
+      : template.videoUrl;
 
   const colors =
     template.id === "cover-mesh" ? dominantColors : template.fallbackColors;
 
   return (
-    <div className="relative w-full aspect-video rounded-2xl overflow-hidden shadow-2xl border border-white/15 bg-[#121214] select-none">
-      {/* Layer 1: Fluid moving mesh background (always active underneath or primary for cover-mesh & generating state) */}
+    <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-[#141414] ring-1 ring-black/15 select-none">
+      {/* Background layer */}
       <div
         className="absolute inset-0 overflow-hidden"
-        style={{ backgroundColor: colors[3] || "#161514" }}
+        style={{ backgroundColor: colors[3] || "#1c1917" }}
       >
-        {/* Blurred cover art base when using cover-mesh */}
         {template.id === "cover-mesh" && coverArtUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={coverArtUrl}
             alt=""
             aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover scale-125 blur-3xl opacity-65 lyrica-slow-drift"
+            className="absolute inset-0 w-full h-full object-cover scale-125 blur-3xl opacity-70 lyrica-slow-drift"
           />
         )}
 
-        {/* Moving organic aurora / smoke blobs (like Image 1, continuously breathing & drifting) */}
         <div
-          className="absolute -top-1/4 -left-1/4 w-[85%] h-[85%] rounded-full blur-[90px] opacity-80 lyrica-blob-1"
+          className="absolute -top-1/4 -left-1/4 w-[85%] h-[85%] rounded-full blur-[95px] opacity-80 lyrica-blob-1"
           style={{ background: colors[0] }}
         />
         <div
-          className="absolute -bottom-1/4 -right-1/4 w-[85%] h-[85%] rounded-full blur-[100px] opacity-75 lyrica-blob-2"
+          className="absolute -bottom-1/4 -right-1/4 w-[85%] h-[85%] rounded-full blur-[105px] opacity-75 lyrica-blob-2"
           style={{ background: colors[1] }}
         />
         <div
@@ -182,7 +228,6 @@ export function BraccatoPreview({
           style={{ background: colors[2] }}
         />
 
-        {/* Public template video layer (Ocean Waves, Pacific Sunset, Aurora, Rainy Night, Hubble, or Custom URL) */}
         {activeVideoSrc && (
           <video
             ref={bgVideoRef}
@@ -194,54 +239,42 @@ export function BraccatoPreview({
             loop
             muted
             playsInline
-            className="absolute inset-0 w-full h-full object-cover opacity-85 transition-opacity duration-700"
+            className="absolute inset-0 w-full h-full object-cover opacity-88 transition-opacity duration-500"
           />
         )}
 
-        {/* Atmospheric tint & subtle film vignette so white Braccato lyrics always pop */}
         <div
           className="absolute inset-0"
           style={{
-            background: `radial-gradient(circle at 28% 50%, rgba(0,0,0,0.08) 0%, ${template.overlayTint} 70%, rgba(0,0,0,0.58) 100%)`,
+            background: `radial-gradient(circle at 28% 50%, rgba(0,0,0,0.06) 0%, ${template.overlayTint} 72%, rgba(0,0,0,0.52) 100%)`,
           }}
         />
       </div>
 
-      {/* Layer 2: Main Lyric Video Foreground Stage (resembling Image 2: crisp framed cover art on left + scrolling Braccato lyrics on right) */}
+      {/* Main Lyric Video Frame */}
       <div
-        className={`relative z-10 w-full h-full transition-all duration-500 ${
-          isGenerating ? "scale-[0.985] opacity-35 blur-md" : "opacity-100"
+        className={`relative z-10 w-full h-full transition-opacity duration-300 ${
+          isGenerating ? "opacity-0 pointer-events-none" : "opacity-100"
         }`}
       >
         {layoutStyle === "split-cover" && (
           <div className="w-full h-full grid grid-cols-12 items-center px-6 sm:px-10 md:px-14 gap-6 md:gap-10">
-            {/* Left column: Crisp white-bordered album cover card (matches Image 2) */}
-            <div className="col-span-5 flex flex-col items-start justify-center">
-              <div className="relative w-full max-w-[340px] aspect-square rounded-xl bg-white p-1.5 sm:p-2 shadow-[0_24px_60px_rgba(0,0,0,0.45)] transition-transform duration-500 hover:scale-[1.015]">
+            <div className="col-span-5 flex items-center justify-center">
+              <div className="relative w-full max-w-[350px] aspect-square rounded-[10px] bg-white p-[6px] sm:p-[8px] shadow-[0_22px_50px_rgba(0,0,0,0.38)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={coverArtUrl}
                   alt={title || "Cover Art"}
-                  className="w-full h-full object-cover rounded-[7px]"
+                  className="w-full h-full object-cover rounded-[5px]"
                 />
               </div>
-              {(title || artist) && (
-                <div className="mt-3.5 pl-1 max-w-[340px]">
-                  <p className="text-white/95 font-bold text-sm sm:text-base tracking-tight truncate drop-shadow">
-                    {title}
-                  </p>
-                  <p className="text-white/60 text-xs sm:text-sm font-medium truncate">
-                    {artist}
-                  </p>
-                </div>
-              )}
             </div>
 
-            {/* Right column: Braccato scrolling word-by-word lyrics */}
             <div className="col-span-7 h-full relative flex items-center overflow-hidden">
+              {/* IMPORTANT: No `scroll-smooth` class here — Braccato runs its own 60fps staggered wave scroll */}
               <div
                 ref={scrollerRef}
-                className="lyrica-lyrics-scroller w-full h-[86%] overflow-y-auto pr-4 scroll-smooth"
+                className="lyrica-lyrics-scroller w-full h-[88%] overflow-y-auto pr-3"
               >
                 <div ref={braccatoContainerRef} className="w-full min-h-full" />
               </div>
@@ -251,25 +284,25 @@ export function BraccatoPreview({
 
         {layoutStyle === "minimal-card" && (
           <div className="w-full h-full flex flex-col px-8 sm:px-14 py-8">
-            <div className="flex items-center gap-4 mb-2 shrink-0">
-              <div className="w-14 h-14 rounded-lg bg-white p-1 shadow-xl shrink-0">
+            <div className="flex items-center gap-3.5 mb-2 shrink-0">
+              <div className="w-12 h-12 rounded-md bg-white p-1 shadow-lg shrink-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={coverArtUrl}
                   alt={title}
-                  className="w-full h-full object-cover rounded"
+                  className="w-full h-full object-cover rounded-[3px]"
                 />
               </div>
               <div className="min-w-0">
-                <h3 className="text-white font-bold text-base sm:text-lg truncate">
+                <h3 className="text-white font-semibold text-sm sm:text-base truncate">
                   {title}
                 </h3>
-                <p className="text-white/65 text-xs sm:text-sm truncate">{artist}</p>
+                <p className="text-white/65 text-xs truncate">{artist}</p>
               </div>
             </div>
             <div
               ref={scrollerRef}
-              className="lyrica-lyrics-scroller flex-1 overflow-y-auto px-2"
+              className="lyrica-lyrics-scroller flex-1 overflow-y-auto px-1"
             >
               <div ref={braccatoContainerRef} className="w-full min-h-full" />
             </div>
@@ -278,21 +311,9 @@ export function BraccatoPreview({
 
         {layoutStyle === "centered-stage" && (
           <div className="w-full h-full relative flex flex-col items-center justify-center px-10 py-8 text-center">
-            <div className="absolute top-6 left-6 flex items-center gap-3 bg-black/30 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/10">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={coverArtUrl}
-                alt={title}
-                className="w-9 h-9 rounded-md object-cover border border-white/40"
-              />
-              <div className="text-left">
-                <p className="text-xs font-semibold text-white leading-tight">{title}</p>
-                <p className="text-[11px] text-white/65 leading-tight">{artist}</p>
-              </div>
-            </div>
             <div
               ref={scrollerRef}
-              className="w-full h-[78%] relative flex items-center justify-center"
+              className="w-full h-[82%] relative flex items-center justify-center"
             >
               <div ref={braccatoContainerRef} className="w-full h-full relative" />
             </div>
@@ -300,51 +321,31 @@ export function BraccatoPreview({
         )}
       </div>
 
-      {/* Top-right live badge */}
-      <div className="absolute top-3.5 right-3.5 z-20 flex items-center gap-2 pointer-events-none">
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide uppercase bg-black/45 text-white/85 backdrop-blur-md border border-white/15">
-          Braccato Engine · {resolutionBadge}
-        </span>
-      </div>
-
-      {/* Layer 3: Moving Smoky Charcoal Generation Area Overlay (matches Image 1 aesthetic, but moving!) */}
+      {/* Moving Smoky Generation Canvas (matches Image 1) */}
       {isGenerating && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center overflow-hidden">
-          {/* Moving dark charcoal / silver-mist smoky shader backdrop */}
-          <div className="absolute inset-0 bg-[#141416]/90 backdrop-blur-2xl overflow-hidden">
-            <div className="absolute -top-1/3 -left-1/4 w-[90%] h-[90%] rounded-full bg-[#4a4a4f] blur-[110px] opacity-55 lyrica-smoke-1" />
-            <div className="absolute -bottom-1/3 -right-1/4 w-[85%] h-[85%] rounded-full bg-[#36363a] blur-[120px] opacity-65 lyrica-smoke-2" />
-            <div className="absolute top-1/4 left-1/4 w-[60%] h-[60%] rounded-full bg-[#686870] blur-[130px] opacity-35 lyrica-smoke-3" />
-            <div className="absolute bottom-1/5 left-1/3 w-[50%] h-[50%] rounded-full bg-[#09090b] blur-[90px] opacity-80 lyrica-blob-2" />
-          </div>
+        <div className="absolute inset-0 z-30 overflow-hidden bg-[#161616]">
+          <div className="absolute -top-1/4 -left-1/5 w-[80%] h-[85%] rounded-full bg-[#4d4d4f] blur-[105px] lyrica-smoke-1" />
+          <div className="absolute -bottom-1/3 -right-1/5 w-[82%] h-[85%] rounded-full bg-[#3f3f42] blur-[115px] lyrica-smoke-2" />
+          <div className="absolute top-1/5 left-1/3 w-[55%] h-[55%] rounded-full bg-[#666669] blur-[125px] lyrica-smoke-3" />
+          <div className="absolute bottom-1/6 left-1/4 w-[55%] h-[55%] rounded-full bg-[#0c0c0d] blur-[95px] opacity-85 lyrica-blob-2" />
 
-          {/* Generation status HUD */}
-          <div className="relative z-10 flex flex-col items-center max-w-md px-6 text-center">
-            <div className="relative w-16 h-16 mb-5 flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full border-2 border-white/15" />
-              <div
-                className="absolute inset-0 rounded-full border-2 border-white border-t-transparent animate-spin"
-                style={{ animationDuration: "1.15s" }}
-              />
-              <span className="text-xs font-bold text-white tabular-nums">
-                {Math.round(generationProgress)}%
-              </span>
+          <div className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-4 bg-gradient-to-t from-black/45 to-transparent">
+            <div className="min-w-0">
+              <p className="text-xs font-mono text-white/80 truncate">
+                {generationStageText || "Encoding smooth MP4 frames..."}
+              </p>
+              <div className="mt-2 w-56 sm:w-72 h-[3px] bg-white/15 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-white/90 transition-all duration-150"
+                  style={{
+                    width: `${Math.max(2, Math.min(100, generationProgress))}%`,
+                  }}
+                />
+              </div>
             </div>
-
-            <h3 className="text-lg sm:text-xl font-semibold text-white tracking-tight">
-              Generating {resolutionBadge} Lyric Video
-            </h3>
-            <p className="mt-1.5 text-xs sm:text-sm text-white/65">
-              {generationStageText ||
-                "Synthesizing Braccato word-by-word sweeps & compositing frames..."}
-            </p>
-
-            <div className="mt-5 w-64 sm:w-80 h-1.5 rounded-full bg-white/12 overflow-hidden">
-              <div
-                className="h-full bg-white rounded-full transition-all duration-200"
-                style={{ width: `${Math.max(3, Math.min(100, generationProgress))}%` }}
-              />
-            </div>
+            <span className="text-xs font-mono text-white/75 tabular-nums">
+              {Math.round(generationProgress)}%
+            </span>
           </div>
         </div>
       )}

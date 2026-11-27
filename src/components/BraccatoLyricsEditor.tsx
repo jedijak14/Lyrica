@@ -10,10 +10,6 @@ interface BraccatoLyricsEditorProps {
   placeholder?: string;
 }
 
-/**
- * Syntax-highlighted lyric editor powered by `@braccato/highlight`.
- * Highlights TTML tags, LRC timestamps, Enhanced `<mm:ss.xx>` word stamps, SRT cues, and QRC tokens.
- */
 export function BraccatoLyricsEditor({
   value,
   onChange,
@@ -43,7 +39,7 @@ export function BraccatoLyricsEditor({
   }, [value]);
 
   return (
-    <div className="lyrica-bh-wrapper relative w-full rounded-xl bg-zinc-950/90 border border-white/10 focus-within:border-white/30 transition-colors overflow-hidden">
+    <div className="lyrica-bh-wrapper relative w-full rounded-lg bg-[#fcfbf9] border border-[#1c1917]/15 focus-within:border-[#1c1917]/45 transition-colors overflow-hidden">
       <textarea
         ref={textareaRef}
         value={value}
@@ -51,7 +47,7 @@ export function BraccatoLyricsEditor({
         placeholder={placeholder}
         spellCheck={false}
         rows={8}
-        className="w-full min-h-[190px] max-h-[300px] p-3.5 text-xs sm:text-[13px] font-mono leading-relaxed bg-transparent text-zinc-100 focus:outline-none resize-y"
+        className="w-full min-h-[180px] max-h-[280px] p-3 text-[12.5px] font-mono leading-relaxed bg-transparent text-[#1c1917] focus:outline-none resize-y"
       />
     </div>
   );

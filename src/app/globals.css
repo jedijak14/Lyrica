@@ -1,10 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --background: #09090b;
-  --foreground: #f4f4f5;
-  --font-geist-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --paper: #f7f5f2;
+  --paper-2: #efece7;
+  --card: #ffffff;
+  --ink: #1c1917;
+  --ink-2: #57534e;
+  --ink-3: #78716c;
+  --hair: rgba(28, 25, 23, 0.11);
+  --hair-strong: rgba(28, 25, 23, 0.24);
+  --accent: #d94625;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --font-geist-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-geist-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
 }
 
 @theme inline {
@@ -14,10 +24,15 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-geist-sans);
 }
 
 /* Braccato core integration rules */
@@ -30,8 +45,11 @@ braccato-lyrics {
   padding-top: var(--blyrics-padding-top, 2rem);
 }
 
-/* Hide scrollbars inside the lyric video preview scroller while preserving smooth scroll */
+/* Hide scrollbars inside the lyric video preview scroller.
+   IMPORTANT: Never set scroll-behavior: smooth on this element — Braccato drives
+   its own 60fps staggered wave scroll curves via Web Animations! */
 .lyrica-lyrics-scroller {
+  scroll-behavior: auto !important;
   scrollbar-width: none;
   -ms-overflow-style: none;
   mask-image: linear-gradient(
@@ -58,19 +76,19 @@ braccato-lyrics {
   display: none;
 }
 
-/* @braccato/highlight custom dark palette */
+/* @braccato/highlight editorial paper palette */
 .lyrica-bh-wrapper {
-  --bh-text: #f4f4f5;
-  --bh-timestamp: #38bdf8;
-  --bh-wordstamp: #fbbf24;
-  --bh-tag: #a78bfa;
-  --bh-attr: #34d399;
-  --bh-value: #f472b6;
-  --bh-meta: #94a3b8;
-  --bh-comment: #64748b;
+  --bh-text: #1c1917;
+  --bh-timestamp: #0369a1;
+  --bh-wordstamp: #b45309;
+  --bh-tag: #6d28d9;
+  --bh-attr: #047857;
+  --bh-value: #be185d;
+  --bh-meta: #78716c;
+  --bh-comment: #a8a29e;
 }
 
-/* Fluid organic animations for the moving smoky generation overlay (Image 1) and cover mesh (Image 2) */
+/* Fluid organic animations for the moving smoky generation state (Image 1) and cover mesh (Image 2) */
 @keyframes lyricaBlob1 {
   0%, 100% {
     transform: translate3d(0%, 0%, 0) scale(1);
@@ -106,34 +124,34 @@ braccato-lyrics {
 
 @keyframes lyricaSmoke1 {
   0%, 100% {
-    transform: translate3d(-6%, -4%, 0) scale(1);
-    opacity: 0.5;
+    transform: translate3d(-8%, -6%, 0) scale(1);
+    opacity: 0.62;
   }
   50% {
-    transform: translate3d(22%, 18%, 0) scale(1.22);
-    opacity: 0.72;
+    transform: translate3d(24%, 20%, 0) scale(1.26);
+    opacity: 0.85;
   }
 }
 
 @keyframes lyricaSmoke2 {
   0%, 100% {
-    transform: translate3d(8%, 6%, 0) scale(1.05);
-    opacity: 0.65;
+    transform: translate3d(10%, 8%, 0) scale(1.06);
+    opacity: 0.72;
   }
   50% {
-    transform: translate3d(-24%, -16%, 0) scale(1.25);
-    opacity: 0.42;
+    transform: translate3d(-26%, -18%, 0) scale(1.28);
+    opacity: 0.45;
   }
 }
 
 @keyframes lyricaSmoke3 {
   0%, 100% {
-    transform: translate3d(0%, 12%, 0) scale(0.95);
-    opacity: 0.32;
+    transform: translate3d(-4%, 14%, 0) scale(0.96);
+    opacity: 0.40;
   }
   50% {
-    transform: translate3d(18%, -18%, 0) scale(1.28);
-    opacity: 0.56;
+    transform: translate3d(20%, -20%, 0) scale(1.30);
+    opacity: 0.68;
   }
 }
 
@@ -159,15 +177,15 @@ braccato-lyrics {
 }
 
 .lyrica-smoke-1 {
-  animation: lyricaSmoke1 7.5s ease-in-out infinite;
+  animation: lyricaSmoke1 6.5s ease-in-out infinite;
 }
 
 .lyrica-smoke-2 {
-  animation: lyricaSmoke2 9.5s ease-in-out infinite;
+  animation: lyricaSmoke2 8.5s ease-in-out infinite;
 }
 
 .lyrica-smoke-3 {
-  animation: lyricaSmoke3 6.5s ease-in-out infinite;
+  animation: lyricaSmoke3 5.5s ease-in-out infinite;
 }
 
 .lyrica-slow-drift {

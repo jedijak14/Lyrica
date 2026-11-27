@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Lyrica — Braccato Lyric Video Generator (480p–4K)",
+  title: "lyrica — synchronized lyric video render tool",
   description:
-    "Upload audio, lyrics, and cover art to generate synchronized word-by-word Braccato lyric videos up to 4K Ultra HD with Ocean Waves and public background templates.",
+    "Upload audio, lyrics, and cover art to render word-by-word synchronized lyric videos with Braccato from 480p to 4K.",
 };
 
 export default function RootLayout({
@@ -13,8 +13,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased dark">
-      <body className="min-h-full flex flex-col bg-[#09090b] text-zinc-100">
+    <html lang="en" className="h-full antialiased">
+      <body className="min-h-full flex flex-col bg-[#f7f5f2] text-[#1c1917]">
         {children}
       </body>
     </html>
